@@ -1,0 +1,6 @@
+{
+  "name": "ReelCut Studio",
+  "description": "Product-launch video teaser studio for generating 16:9 web hero clips and 9:16 social reels from a product pitch and script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
