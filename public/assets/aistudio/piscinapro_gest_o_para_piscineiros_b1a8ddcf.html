@@ -159,6 +159,48 @@
         padding-right: calc(env(safe-area-inset-right, 0px) + 24px);
       }
     }
+    @media (min-width: 768px) {
+      #app-shell > header,
+      #app-content {
+        padding-left: calc(env(safe-area-inset-left, 0px) + 32px);
+        padding-right: calc(env(safe-area-inset-right, 0px) + 32px);
+      }
+      body > nav {
+        padding-top: 8px;
+        padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 8px);
+      }
+    }
+    @media (max-width: 360px) {
+      #app-shell > header,
+      #app-content {
+        padding-left: calc(env(safe-area-inset-left, 0px) + 12px);
+        padding-right: calc(env(safe-area-inset-right, 0px) + 12px);
+      }
+      body > nav .nav-btn span {
+        font-size: 9.5px;
+      }
+    }
+    html, body, #app-shell {
+      max-width: 100%;
+      overflow-x: clip;
+    }
+    .pay-swipe-item {
+      position: relative;
+      overflow: hidden;
+      border-radius: 0.75rem;
+    }
+    .pay-swipe-card {
+      position: relative;
+      z-index: 10;
+      touch-action: pan-y;
+      will-change: transform;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .pay-swipe-card.is-dragging {
+      transition: none;
+    }
     /* Light Mode: Clear, subtle separation for fixed top header & bottom navigation bar */
     html:not(.dark) header {
       background-color: #e2eff4 !important;
@@ -170,45 +212,194 @@
       border-top: 1px solid #bfd9e3 !important;
       box-shadow: 0 -3px 12px rgba(8, 75, 99, 0.07) !important;
     }
-    html:not(.dark) .nav-btn {
+    body > nav .nav-btn {
+      height: 100%;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      margin: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      border: 1px solid transparent;
       border-radius: 0.75rem !important;
+      box-sizing: border-box;
       position: relative;
+      align-self: stretch;
     }
     html:not(.dark) .nav-btn.active-nav {
-      background-color: #ffffff !important;
-      color: #084b63 !important;
-      border: 1px solid #c5dde7;
-      box-shadow: 0 1px 3px rgba(8, 75, 99, 0.06);
+      background-color: #0a7396 !important;
+      color: #ffffff !important;
+      border-color: #075975 !important;
+      box-shadow: 0 3px 10px rgba(8, 75, 99, 0.28);
+    }
+    html:not(.dark) .nav-btn.active-nav svg {
+      color: #ffffff !important;
     }
     html:not(.dark) .nav-btn:not(.active-nav) {
-      color: #4a6674 !important;
+      color: #2c4c5b !important;
+      border-color: transparent;
     }
     html:not(.dark) .nav-btn:not(.active-nav):hover {
-      background-color: rgba(255, 255, 255, 0.45);
+      background-color: #c8e3ed !important;
+      border-color: #9ec8d8 !important;
       color: #084b63 !important;
+    }
+    html:not(.dark) .nav-btn:not(.active-nav):active {
+      background-color: #b4d8e6 !important;
+      color: #06384a !important;
     }
     /* Minimalist segmented control for theme mode (Claro / Escuro / Sistema) */
     .theme-seg-track {
-      background-color: #eef4f7;
-      border: 1px solid #d4e4eb;
+      background-color: #dcecf2;
+      border: 1px solid #b4d2de;
     }
     .theme-seg-btn {
-      color: #546e7a;
+      color: #2c4c5b;
       border: 1px solid transparent;
+      cursor: pointer;
     }
     .theme-seg-btn:hover:not(.is-selected) {
-      color: #0f2530;
-      background-color: rgba(255, 255, 255, 0.45);
+      color: #084b63;
+      background-color: #c6e2ec;
+      border-color: #9dc8d8;
+    }
+    .theme-seg-btn:active:not(.is-selected) {
+      background-color: #b1d6e4;
     }
     .theme-seg-btn.is-selected {
-      background-color: #ffffff;
-      color: #084b63;
-      border-color: #c5dde7;
-      box-shadow: 0 1px 3px rgba(8, 75, 99, 0.08);
+      background-color: #0a7396;
+      color: #ffffff;
+      border-color: #075975;
+      box-shadow: 0 2px 8px rgba(8, 75, 99, 0.26);
     }
     .theme-seg-btn.is-selected svg,
     .theme-seg-btn.is-selected i {
-      color: #0a7396 !important;
+      color: #ffffff !important;
+    }
+    /* Light Mode: Clear visual contrast for all clickable & selected/pressed controls */
+    html:not(.dark) .btn-client-cta {
+      background-color: #0a7396 !important;
+      border-color: #075975 !important;
+      color: #ffffff !important;
+      box-shadow: 0 3px 10px rgba(8, 75, 99, 0.24) !important;
+    }
+    html:not(.dark) .btn-client-cta:hover {
+      background-color: #085d7a !important;
+      border-color: #06475e !important;
+    }
+    html:not(.dark) .btn-client-cta:active {
+      background-color: #06475e !important;
+    }
+    html:not(.dark) .btn-client-cta svg,
+    html:not(.dark) .btn-client-cta i {
+      color: #ffffff !important;
+    }
+    html:not(.dark) button:not(:disabled),
+    html:not(.dark) a[href],
+    html:not(.dark) label.cursor-pointer {
+      cursor: pointer;
+    }
+    html:not(.dark) button.bg-white:not(:disabled):not(.active-nav):not(.is-selected),
+    html:not(.dark) a.bg-white:not(.active-nav) {
+      border-color: #9ec4d4 !important;
+      color: #0f2f3f !important;
+      background-color: #f4fafc !important;
+      box-shadow: 0 1px 2px rgba(8, 75, 99, 0.08);
+    }
+    html:not(.dark) button.bg-white:not(:disabled):not(.active-nav):not(.is-selected):hover,
+    html:not(.dark) a.bg-white:not(.active-nav):hover {
+      background-color: #dff0f6 !important;
+      border-color: #0a7396 !important;
+      color: #084b63 !important;
+    }
+    html:not(.dark) button.bg-white:not(:disabled):not(.active-nav):not(.is-selected):active,
+    html:not(.dark) a.bg-white:not(.active-nav):active {
+      background-color: #c7e4ee !important;
+      border-color: #075975 !important;
+    }
+    html:not(.dark) button.bg-slate-100:not(:disabled):not([class*="cursor-not-allowed"]) {
+      background-color: #dfeaf0 !important;
+      border: 1px solid #b5cdd9 !important;
+      color: #0f2f3f !important;
+    }
+    html:not(.dark) button.bg-slate-100:not(:disabled):not([class*="cursor-not-allowed"]):hover {
+      background-color: #cde0ea !important;
+      border-color: #7fb2c7 !important;
+    }
+    html:not(.dark) button.bg-\[\#cde8f0\]:not(:disabled) {
+      background-color: #0a7396 !important;
+      color: #ffffff !important;
+      box-shadow: 0 1px 4px rgba(8, 75, 99, 0.22);
+    }
+    html:not(.dark) button.bg-\[\#cde8f0\]:not(:disabled):hover {
+      background-color: #085d7a !important;
+    }
+    html:not(.dark) button.bg-\[\#cde8f0\]:not(:disabled):active {
+      background-color: #06475e !important;
+    }
+    html:not(.dark) button[aria-pressed="true"]:not(:disabled),
+    html:not(.dark) button.bg-\[\#0a7396\]:not(:disabled),
+    html:not(.dark) button.bg-\[\#084b63\]:not(:disabled),
+    html:not(.dark) button.bg-\[\#085d7a\]:not(:disabled),
+    html:not(.dark) button.bg-aqua-600:not(:disabled),
+    html:not(.dark) button.bg-emerald-600:not(:disabled),
+    html:not(.dark) button.bg-amber-500:not(:disabled),
+    html:not(.dark) button.bg-red-600:not(:disabled) {
+      box-shadow: 0 2px 8px rgba(8, 75, 99, 0.24) !important;
+    }
+    html:not(.dark) button[aria-pressed="true"]:not(:disabled) {
+      outline: 2px solid rgba(8, 75, 99, 0.18);
+      outline-offset: 1px;
+    }
+    html:not(.dark) [onclick].cursor-pointer.bg-white {
+      border-color: #b7d3df !important;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    }
+    html:not(.dark) [onclick].cursor-pointer.bg-white:hover {
+      background-color: #eef7fa !important;
+      border-color: #0a7396 !important;
+      box-shadow: 0 4px 12px rgba(8, 75, 99, 0.10) !important;
+    }
+    html:not(.dark) [onclick].cursor-pointer.bg-white:active {
+      background-color: #dceef5 !important;
+      border-color: #075975 !important;
+    }
+    html:not(.dark) #app-content select:not(:disabled),
+    html:not(.dark) #app-content input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled),
+    html:not(.dark) #app-content textarea:not(:disabled),
+    html:not(.dark) #modal-container select:not(:disabled),
+    html:not(.dark) #modal-container input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled),
+    html:not(.dark) #modal-container textarea:not(:disabled) {
+      border-color: #a9c7d6;
+    }
+    html:not(.dark) button:not(:disabled):focus-visible,
+    html:not(.dark) a[href]:focus-visible {
+      outline: 2px solid #0a7396;
+      outline-offset: 2px;
+    }
+    html:not(.dark) .client-status-badge.status-overdue {
+      background-color: #b91c1c !important;
+      color: #ffffff !important;
+      border: 1px solid #991b1b;
+      box-shadow: 0 1px 3px rgba(153, 27, 27, 0.28);
+    }
+    html:not(.dark) .client-status-badge.status-near {
+      background-color: #b45309 !important;
+      color: #ffffff !important;
+      border: 1px solid #92400e;
+      box-shadow: 0 1px 3px rgba(146, 64, 14, 0.28);
+    }
+    html:not(.dark) .client-status-badge.status-normal {
+      background-color: #084b63 !important;
+      color: #ffffff !important;
+      border: 1px solid #06384a;
+      box-shadow: 0 1px 3px rgba(6, 56, 74, 0.26);
+    }
+    html:not(.dark) .client-status-badge.status-ontime {
+      background-color: #047857 !important;
+      color: #ffffff !important;
+      border: 1px solid #065f46;
+      box-shadow: 0 1px 3px rgba(6, 95, 70, 0.26);
     }
     html.dark .theme-seg-track {
       background-color: #0b1822 !important;
@@ -369,9 +560,11 @@
     html.dark .nav-btn.active-nav {
       background-color: #133142 !important;
       color: #38bdf8 !important;
+      border-color: #1f5a78;
     }
     html.dark .nav-btn:not(.active-nav) {
       color: #94a3b8 !important;
+      border-color: transparent;
     }
     html.dark ::-webkit-scrollbar-track {
       background: #0d1c26;
@@ -673,9 +866,9 @@
 
     <!-- Top Brand Header (Full-width edge-to-edge with safe-area top support) -->
     <header class="w-full bg-[#f4f7f8]/95 backdrop-blur-md pb-3 sticky top-0 z-30">
-      <div class="max-w-3xl mx-auto flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <div id="header-logo-container" class="company-logo-slot w-11 h-11 rounded-2xl brand-avatar-frame">
+      <div class="w-full max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div id="header-logo-container" class="company-logo-slot w-10 h-10 sm:w-11 sm:h-11 rounded-2xl brand-avatar-frame shrink-0">
             <svg viewBox="0 0 40 40" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="G.M Piscinas Pro">
               <path d="M20 7.5C20 7.5 11.5 16.8 11.5 22.8C11.5 27.5 15.3 31.3 20 31.3C24.7 31.3 28.5 27.5 28.5 22.8C28.5 16.8 20 7.5 20 7.5Z" fill="#38BDF8" fill-opacity="0.18" stroke="#E0F2FE" stroke-width="1.8" stroke-linejoin="round"/>
               <path d="M12.6 24.4C14.8 23.1 17.4 23.1 20 24.4C22.6 25.7 25.2 25.7 27.4 24.4" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round"/>
@@ -683,16 +876,16 @@
               <path d="M28.6 9.8L29.25 11.55L31 12.2L29.25 12.85L28.6 14.6L27.95 12.85L26.2 12.2L27.95 11.55L28.6 9.8Z" fill="#E0F2FE"/>
             </svg>
           </div>
-          <div class="min-w-0 flex items-baseline gap-1.5">
-            <h1 id="header-company-name" class="font-display font-extrabold text-lg sm:text-xl truncate tracking-tight text-[#0f2530]">
+          <div class="min-w-0 flex items-baseline gap-1 sm:gap-1.5">
+            <h1 id="header-company-name" class="font-display font-extrabold text-base sm:text-xl md:text-2xl truncate tracking-tight text-[#0f2530]">
               G.M Piscinas
             </h1>
-            <span class="font-display font-extrabold text-lg sm:text-xl text-[#0a7396] shrink-0">Pro</span>
+            <span class="font-display font-extrabold text-base sm:text-xl md:text-2xl text-[#0a7396] shrink-0">Pro</span>
           </div>
         </div>
 
         <!-- Minimalist Pool Technician (Piscineiro com peneira) filling top-right header space -->
-        <div class="shrink-0 pointer-events-none select-none flex items-end h-11 w-[104px] sm:h-12 sm:w-[122px]" aria-hidden="true">
+        <div class="shrink-0 pointer-events-none select-none flex items-end h-10 w-[82px] sm:h-12 sm:w-[118px] md:w-[132px]" aria-hidden="true">
           <svg viewBox="0 0 116 48" class="w-full h-full overflow-visible" fill="none" xmlns="http://www.w3.org/2000/svg">
             <!-- Subtle pool edge deck on the right -->
             <rect x="66" y="40.5" width="44" height="3.5" rx="1.75" class="piscineiro-deck" opacity="0.75"/>
@@ -751,26 +944,26 @@
     </header>
 
     <!-- Main Dynamic View Area -->
-    <main id="app-content" class="w-full max-w-3xl mx-auto flex-1 pt-4 pb-8 space-y-5">
+    <main id="app-content" class="w-full max-w-5xl mx-auto flex-1 pt-4 md:pt-6 pb-10 space-y-5">
       <!-- Views will be injected here via JS -->
     </main>
 
   </div>
 
-  <!-- Fixed Bottom Navigation Bar (Raised above iOS Home Indicator) -->
+  <!-- Fixed Bottom Navigation Bar (Raised above iOS Home Indicator, uniform button height on all devices) -->
   <nav class="fixed bottom-0 left-0 right-0 w-full bg-white border-t border-slate-200 shadow-nav z-40">
-    <div class="w-full max-w-3xl mx-auto grid grid-cols-5 h-[64px] px-1.5 sm:px-3 py-1 gap-1">
-      <button onclick="switchTab('inicial')" id="nav-inicial" class="nav-btn active-nav flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-[#0a7396]">
-        <div class="nav-icon-wrap relative flex items-center justify-center">
+    <div class="w-full max-w-5xl mx-auto grid grid-cols-5 items-stretch h-[58px] sm:h-[60px] md:h-[56px] px-1.5 sm:px-3 md:px-6 py-1 gap-1 sm:gap-1.5 md:gap-2">
+      <button type="button" onclick="switchTab('inicial')" id="nav-inicial" class="nav-btn active-nav h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 rounded-xl transition-all text-[#0a7396] px-1 sm:px-2">
+        <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[20px] h-[20px] stroke-[2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-5.5h-5v5.5h-4A1.5 1.5 0 0 1 4 19v-8.5Z" />
           </svg>
         </div>
-        <span class="text-[10px] sm:text-[11px] font-bold tracking-tight leading-none">Inicial</span>
+        <span class="text-[10px] sm:text-[11px] md:text-xs font-bold tracking-tight leading-none whitespace-nowrap truncate max-w-full">Inicial</span>
       </button>
 
-      <button onclick="switchTab('clientes')" id="nav-clientes" class="nav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396]">
-        <div class="nav-icon-wrap relative flex items-center justify-center">
+      <button type="button" onclick="switchTab('clientes')" id="nav-clientes" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-1 sm:px-2">
+        <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[20px] h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="9.5" cy="8" r="3.2" />
             <path d="M3.5 19.5c0-3 2.7-5 6-5s6 2 6 5" />
@@ -779,11 +972,11 @@
           </svg>
           <span id="nav-badge-overdue" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[10px] sm:text-[11px] font-medium tracking-tight leading-none">Clientes</span>
+        <span class="text-[10px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Clientes</span>
       </button>
 
-      <button onclick="switchTab('roteiro')" id="nav-roteiro" class="nav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396]">
-        <div class="nav-icon-wrap relative flex items-center justify-center">
+      <button type="button" onclick="switchTab('roteiro')" id="nav-roteiro" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-1 sm:px-2">
+        <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[20px] h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="6.5" cy="18" r="2.2" />
             <circle cx="17.5" cy="6" r="2.2" />
@@ -791,11 +984,11 @@
           </svg>
           <span id="nav-badge-route-pending" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-amber-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[10px] sm:text-[11px] font-medium tracking-tight leading-none">Roteiro</span>
+        <span class="text-[10px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Roteiro</span>
       </button>
 
-      <button onclick="switchTab('produtos')" id="nav-produtos" class="nav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396]">
-        <div class="nav-icon-wrap relative flex items-center justify-center">
+      <button type="button" onclick="switchTab('produtos')" id="nav-produtos" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-1 sm:px-2">
+        <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[20px] h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3.5L20 7.8v8.4L12 20.5L4 16.2V7.8L12 3.5Z" />
             <path d="M4 7.8l8 4.4 8-4.4" />
@@ -803,11 +996,11 @@
           </svg>
           <span id="nav-badge-cart" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[10px] sm:text-[11px] font-medium tracking-tight leading-none">Produtos</span>
+        <span class="text-[10px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Produtos</span>
       </button>
 
-      <button onclick="switchTab('opcoes')" id="nav-opcoes" class="nav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396]">
-        <div class="nav-icon-wrap relative flex items-center justify-center">
+      <button type="button" onclick="switchTab('opcoes')" id="nav-opcoes" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-1 sm:px-2">
+        <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[20px] h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <line x1="5" y1="7" x2="19" y2="7" />
             <circle cx="9" cy="7" r="1.8" fill="currentColor" stroke="none" />
@@ -817,14 +1010,14 @@
             <circle cx="10.5" cy="17" r="1.8" fill="currentColor" stroke="none" />
           </svg>
         </div>
-        <span class="text-[10px] sm:text-[11px] font-medium tracking-tight leading-none">Opções</span>
+        <span class="text-[10px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Opções</span>
       </button>
     </div>
   </nav>
 
   <!-- Universal Modal Backdrop & Container -->
-  <div id="modal-backdrop" role="dialog" aria-modal="true" class="fixed inset-0 z-[80] hidden items-end sm:items-center justify-center p-2 sm:p-4" onclick="closeModalOnBackdrop(event)">
-    <div id="modal-container" class="modal-sheet bg-white w-full max-w-lg rounded-3xl max-h-[88vh] flex flex-col overflow-hidden border border-sky-200/80">
+  <div id="modal-backdrop" role="dialog" aria-modal="true" class="fixed inset-0 z-[80] hidden items-end sm:items-center justify-center p-2 sm:p-5 md:p-6" onclick="closeModalOnBackdrop(event)">
+    <div id="modal-container" class="modal-sheet bg-white w-full max-w-lg sm:max-w-xl rounded-3xl max-h-[90dvh] sm:max-h-[86dvh] flex flex-col overflow-hidden border border-sky-200/80">
       <!-- Dynamic Modal Content -->
     </div>
   </div>
@@ -938,6 +1131,7 @@
     let clientSearch = '';
     let clientFilter = 'todos'; // 'todos', 'em_dia', 'atrasados', 'lembrete_ativo'
     let companyEditMode = false;
+    let reminderTemplateEditMode = false;
     let lastGeneratedPdfDoc = null;
     let lastGeneratedPdfFilename = 'pedido-piscina.pdf';
     let lastGeneratedPdfTitle = 'Pedido de Produtos';
@@ -1111,6 +1305,18 @@
       if (curYearMonth >= dueYearMonth) {
         return { status: 'normal', diff, initialDate };
       }
+
+      // If payment history was emptied for a client active in/before the current month,
+      // do not keep them marked as 'em_dia'.
+      const hasAnyPayment = Array.isArray(client.payments) && client.payments.length > 0;
+      if (!hasAnyPayment && typeof initialDate === 'string' && /^\d{4}-\d{2}/.test(initialDate)) {
+        const [initY, initM] = initialDate.split('-').map(Number);
+        const initYearMonth = initY * 12 + initM;
+        if (initYearMonth <= curYearMonth) {
+          return { status: 'normal', diff, initialDate };
+        }
+      }
+
       return { status: 'em_dia', diff, initialDate };
     }
 
@@ -1120,6 +1326,16 @@
       const targetYear = m === 12 ? y + 1 : y;
       const targetMonth = m === 12 ? 1 : m + 1;
       // Last day of target month
+      const maxDays = new Date(targetYear, targetMonth, 0).getDate();
+      const targetDay = Math.min(d, maxDays);
+      return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+    }
+
+    // Roll back ISO date by 1 month preserving the day of month cleanly
+    function subtractOneMonthISO(isoDate) {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const targetYear = m === 1 ? y - 1 : y;
+      const targetMonth = m === 1 ? 12 : m - 1;
       const maxDays = new Date(targetYear, targetMonth, 0).getDate();
       const targetDay = Math.min(d, maxDays);
       return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
@@ -1196,7 +1412,7 @@
 
     function getPaymentStatusLabel(status) {
       if (status === 'atrasado') return 'Atrasado';
-      if (status === 'proximo') return 'Próximo do pagamento';
+      if (status === 'proximo') return 'Vence hoje';
       if (status === 'em_dia') return 'Em dia';
       return 'Normal';
     }
@@ -1591,32 +1807,32 @@
           </div>
 
           <!-- Status Cards Row (Em dia, Próximo do pagamento, Atrasados) -->
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-3 gap-2 sm:gap-3 md:gap-4">
             <!-- Em dia -->
-            <div onclick="setClientFilter('em_dia'); switchTab('clientes')" class="bg-white rounded-[24px] p-4 border border-slate-200/70 shadow-card cursor-pointer hover:border-emerald-300 transition flex flex-col items-center justify-center text-center">
-              <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center mb-2.5 shadow-xs">
-                <i data-lucide="check-circle-2" class="w-5 h-5 stroke-[2.5]"></i>
+            <div onclick="setClientFilter('em_dia'); switchTab('clientes')" class="bg-white rounded-[20px] sm:rounded-[24px] p-3 sm:p-4 md:p-5 border border-slate-200/70 shadow-card cursor-pointer hover:border-emerald-300 transition flex flex-col items-center justify-center text-center min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center mb-2 sm:mb-2.5 shadow-xs">
+                <i data-lucide="check-circle-2" class="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.5]"></i>
               </div>
-              <p class="font-display font-extrabold text-2xl sm:text-3xl text-emerald-700 leading-none">${onTimeClients.length}</p>
-              <p class="text-[11px] font-bold text-slate-600 mt-1.5 leading-tight">Em dia</p>
+              <p class="font-display font-extrabold text-xl sm:text-3xl text-emerald-700 leading-none">${onTimeClients.length}</p>
+              <p class="text-[10px] sm:text-xs font-bold text-slate-600 mt-1.5 leading-tight">Em dia</p>
             </div>
 
             <!-- Próximo do pagamento -->
-            <div onclick="setClientFilter('proximo'); switchTab('clientes')" class="bg-white rounded-[24px] p-4 border ${nearDueClients.length > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200/70'} shadow-card cursor-pointer hover:border-amber-300 transition flex flex-col items-center justify-center text-center">
-              <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center mb-2.5 shadow-xs">
-                <i data-lucide="calendar-clock" class="w-5 h-5 stroke-[2.5]"></i>
+            <div onclick="setClientFilter('proximo'); switchTab('clientes')" class="bg-white rounded-[20px] sm:rounded-[24px] p-3 sm:p-4 md:p-5 border ${nearDueClients.length > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-slate-200/70'} shadow-card cursor-pointer hover:border-amber-300 transition flex flex-col items-center justify-center text-center min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center mb-2 sm:mb-2.5 shadow-xs">
+                <i data-lucide="calendar-clock" class="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.5]"></i>
               </div>
-              <p class="font-display font-extrabold text-2xl sm:text-3xl text-amber-700 leading-none">${nearDueClients.length}</p>
-              <p class="text-[11px] font-bold text-slate-600 mt-1.5 leading-tight">Próximo pag.</p>
+              <p class="font-display font-extrabold text-xl sm:text-3xl text-amber-700 leading-none">${nearDueClients.length}</p>
+              <p class="text-[10px] sm:text-xs font-bold text-slate-600 mt-1.5 leading-tight">Vence hoje</p>
             </div>
 
             <!-- Atrasados -->
-            <div onclick="setClientFilter('atrasados'); switchTab('clientes')" class="bg-white rounded-[24px] p-4 border ${overdueClients.length > 0 ? 'border-red-300 bg-red-50/40' : 'border-slate-200/70'} shadow-card cursor-pointer hover:border-red-300 transition flex flex-col items-center justify-center text-center">
-              <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center mb-2.5 shadow-xs">
-                <i data-lucide="alert-triangle" class="w-5 h-5 stroke-[2.5]"></i>
+            <div onclick="setClientFilter('atrasados'); switchTab('clientes')" class="bg-white rounded-[20px] sm:rounded-[24px] p-3 sm:p-4 md:p-5 border ${overdueClients.length > 0 ? 'border-red-300 bg-red-50/40' : 'border-slate-200/70'} shadow-card cursor-pointer hover:border-red-300 transition flex flex-col items-center justify-center text-center min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-red-600 text-white flex items-center justify-center mb-2 sm:mb-2.5 shadow-xs">
+                <i data-lucide="alert-triangle" class="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.5]"></i>
               </div>
-              <p class="font-display font-extrabold text-2xl sm:text-3xl text-red-600 leading-none">${overdueClients.length}</p>
-              <p class="text-[11px] font-bold text-slate-600 mt-1.5 leading-tight">Atrasados</p>
+              <p class="font-display font-extrabold text-xl sm:text-3xl text-red-600 leading-none">${overdueClients.length}</p>
+              <p class="text-[10px] sm:text-xs font-bold text-slate-600 mt-1.5 leading-tight">Atrasados</p>
             </div>
           </div>
 
@@ -1645,7 +1861,7 @@
                 </p>
               </div>
             ` : `
-              <div class="space-y-3">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 ${pendingClients.map(client => {
                   const isOverdue = client.diffDays > 0;
                   const isToday = client.diffDays === 0;
@@ -1691,10 +1907,23 @@
                       </div>
 
                       <div class="mt-4 pt-3 border-t ${isOverdue ? 'border-red-200/70' : 'border-slate-100'} flex items-center gap-2">
-                        <button onclick="openReceivePaymentModal('${client.id}')" class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-white ${isOverdue ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#0a7396] hover:bg-[#085d7a]'} active:scale-[0.98] transition flex items-center justify-center gap-1.5">
-                          <i data-lucide="check-circle" class="w-4 h-4"></i>
-                          <span>Receber Pagamento</span>
-                        </button>
+                        ${(() => {
+                          const cd = getPaymentCooldownInfo(client);
+                          if (cd.isLocked) {
+                            return `
+                              <button type="button" disabled title="Aguarde 24 horas após o último pagamento registrado" class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center justify-center gap-1.5">
+                                <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+                                <span class="truncate">Disponível em ${cd.label}</span>
+                              </button>
+                            `;
+                          }
+                          return `
+                            <button onclick="openReceivePaymentModal('${client.id}')" class="flex-1 py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-white ${isOverdue ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-[#0a7396] hover:bg-[#085d7a]'} active:scale-[0.98] transition flex items-center justify-center gap-1.5">
+                              <i data-lucide="check-circle" class="w-4 h-4"></i>
+                              <span>Receber Pagamento</span>
+                            </button>
+                          `;
+                        })()}
                         ${client.whatsapp ? (serverWhatsAppConfigured ? `
                           <button onclick="sendSingleWhatsAppReminder('${client.id}', 'Cobrança Rápida')" title="Cobrar via WhatsApp" class="py-2.5 px-3.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 active:scale-[0.98] transition flex items-center justify-center gap-1.5">
                             <i data-lucide="message-circle" class="w-4 h-4"></i>
@@ -1741,7 +1970,7 @@
           if (!stage) {
             if (diff > 0) stage = `Atrasado (${diff}d)`;
             else if (diff === 0) stage = 'Vence hoje';
-            else if (status === 'proximo') stage = `Próximo do pagamento (${Math.abs(diff)}d)`;
+            else if (status === 'proximo') stage = 'Vence hoje';
             else stage = `Normal (${Math.abs(diff)}d)`;
           }
           return {
@@ -1799,9 +2028,13 @@
     }
 
     function renderClientsListSubView(overdueCount) {
+      if (clientFilter === 'normal' || clientFilter === 'lembrete_ativo') {
+        clientFilter = 'todos';
+      }
+      const totalCount = state.clients.length;
       const nearDueCount = state.clients.filter(c => getClientPaymentStatus(c).status === 'proximo').length;
-      const normalCount = state.clients.filter(c => getClientPaymentStatus(c).status === 'normal').length;
       const onTimeCount = state.clients.filter(c => getClientPaymentStatus(c).status === 'em_dia').length;
+      const fmtCount = (n) => (n > 0 ? ` (${n})` : '');
 
       const filtered = state.clients
         .filter(c => {
@@ -1809,13 +2042,11 @@
           if (!matchesSearch) return false;
           const { status } = getClientPaymentStatus(c);
           if (clientFilter === 'em_dia') return status === 'em_dia';
-          if (clientFilter === 'normal') return status === 'normal';
           if (clientFilter === 'proximo') return status === 'proximo';
           if (clientFilter === 'atrasados') return status === 'atrasado';
-          if (clientFilter === 'lembrete_ativo') return !!c.whatsappReminders;
           return true;
         })
-        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        .sort((a, b) => (a.name || '').trim().localeCompare((b.name || '').trim(), 'pt-BR', { sensitivity: 'base' }));
 
       return `
         <!-- Search & Filter Bar -->
@@ -1836,25 +2067,23 @@
             ` : ''}
           </div>
 
-          <!-- Filter Pills -->
-          <div class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-            <button onclick="setClientFilter('todos')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'todos' ? 'bg-[#0a7396] text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              Todos (${state.clients.length})
+          <!-- Compact Responsive Filter Buttons (2x2 on phones, 4 cols on tablet/desktop) -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-3xl mx-auto">
+            <button type="button" aria-pressed="${clientFilter === 'todos' ? 'true' : 'false'}" onclick="setClientFilter('todos')"
+              class="w-full min-h-[38px] py-2 px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold leading-tight text-center flex items-center justify-center shadow-xs active:scale-[0.98] transition ${clientFilter === 'todos' ? 'bg-[#084b63] border-[#06384a] text-white' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">
+              <span>Todos${fmtCount(totalCount)}</span>
             </button>
-            <button onclick="setClientFilter('em_dia')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'em_dia' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              Em Dia (${onTimeCount})
+            <button type="button" aria-pressed="${clientFilter === 'em_dia' ? 'true' : 'false'}" onclick="setClientFilter('em_dia')"
+              class="w-full min-h-[38px] py-2 px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold leading-tight text-center flex items-center justify-center shadow-xs active:scale-[0.98] transition ${clientFilter === 'em_dia' ? 'bg-emerald-700 border-emerald-800 text-white' : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50/60'}">
+              <span>Em dia${fmtCount(onTimeCount)}</span>
             </button>
-            <button onclick="setClientFilter('normal')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'normal' ? 'bg-[#0a7396] text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              Normal (${normalCount})
+            <button type="button" aria-pressed="${clientFilter === 'proximo' ? 'true' : 'false'}" onclick="setClientFilter('proximo')"
+              class="w-full min-h-[38px] py-2 px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold leading-tight text-center flex items-center justify-center shadow-xs active:scale-[0.98] transition ${clientFilter === 'proximo' ? 'bg-amber-600 border-amber-700 text-white' : 'bg-white text-slate-700 border-slate-200 hover:bg-amber-50/60'}">
+              <span>Vence hoje${fmtCount(nearDueCount)}</span>
             </button>
-            <button onclick="setClientFilter('proximo')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'proximo' ? 'bg-amber-500 text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              Próximo do pagamento (${nearDueCount})
-            </button>
-            <button onclick="setClientFilter('atrasados')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'atrasados' ? 'bg-red-600 text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              Atrasados (${overdueCount})
-            </button>
-            <button onclick="setClientFilter('lembrete_ativo')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${clientFilter === 'lembrete_ativo' ? 'bg-[#085d7a] text-white' : 'bg-white text-slate-600 border border-slate-200/80'}">
-              WhatsApp Ativo
+            <button type="button" aria-pressed="${clientFilter === 'atrasados' ? 'true' : 'false'}" onclick="setClientFilter('atrasados')"
+              class="w-full min-h-[38px] py-2 px-2.5 rounded-xl border text-[11px] sm:text-xs font-bold leading-tight text-center flex items-center justify-center shadow-xs active:scale-[0.98] transition ${clientFilter === 'atrasados' ? 'bg-red-700 border-red-800 text-white' : 'bg-white text-slate-700 border-slate-200 hover:bg-red-50/60'}">
+              <span>Atrasados${fmtCount(overdueCount)}</span>
             </button>
           </div>
         </div>
@@ -1869,7 +2098,7 @@
             <p class="text-xs text-slate-500 mt-1">Tente ajustar a busca ou cadastre um novo cliente.</p>
           </div>
         ` : `
-          <div class="space-y-3">
+          <div class="flex flex-col gap-3">
             ${filtered.map(client => {
               const { status, diff } = getClientPaymentStatus(client);
               const isOverdue = status === 'atrasado';
@@ -1899,25 +2128,25 @@
                       </div>
                     </div>
 
-                    <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       ${isOverdue ? `
-                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
+                        <span class="client-status-badge status-overdue px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-red-100 text-red-700 whitespace-nowrap">
                           Atrasado (${diff}d)
                         </span>
                       ` : isNearDue ? `
-                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
-                          Próximo do pagamento
+                        <span class="client-status-badge status-near px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                          Vence hoje
                         </span>
                       ` : isNormal ? `
-                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#eaf5f8] text-[#0a7396]">
+                        <span class="client-status-badge status-normal px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-[#eaf5f8] text-[#0a7396] whitespace-nowrap">
                           Normal
                         </span>
                       ` : `
-                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
+                        <span class="client-status-badge status-ontime px-2.5 py-1 rounded-lg text-[10px] sm:text-[11px] font-bold bg-emerald-50 text-emerald-700 whitespace-nowrap">
                           Em dia
                         </span>
                       `}
-                      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
                     </div>
                   </div>
                 </div>
@@ -2370,6 +2599,227 @@
       renderCurrentView();
     }
 
+    const PAYMENT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+    function getLocalDateISOFromMs(ms) {
+      const d = new Date(ms);
+      if (Number.isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function extractPaymentTimestamp(payment) {
+      if (!payment) return 0;
+      if (typeof payment.recordedAt === 'number' && Number.isFinite(payment.recordedAt)) {
+        return payment.recordedAt;
+      }
+      if (typeof payment.recordedAt === 'string') {
+        const parsed = Date.parse(payment.recordedAt);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      if (typeof payment.id === 'string' && /^pay_\d{12,15}$/.test(payment.id)) {
+        const parsedIdTs = Number(payment.id.slice(4));
+        if (Number.isFinite(parsedIdTs) && parsedIdTs <= Date.now() + 60000) {
+          return parsedIdTs;
+        }
+      }
+      return 0;
+    }
+
+    function formatCooldownRemaining(remainingMs) {
+      const safeMs = Math.max(0, remainingMs);
+      const totalMinutes = Math.ceil(safeMs / 60000);
+      if (totalMinutes <= 1) return '1min';
+      const hours = Math.floor(totalMinutes / 60);
+      const mins = totalMinutes % 60;
+      if (hours > 0 && mins > 0) return `${hours}h ${mins}min`;
+      if (hours > 0) return `${hours}h`;
+      return `${mins}min`;
+    }
+
+    function getPaymentCooldownInfo(client) {
+      if (!client || !Array.isArray(client.payments) || client.payments.length === 0) {
+        return { isLocked: false, remainingMs: 0, label: '' };
+      }
+      const clearedAt = Number(client.paymentCooldownClearedAt || 0);
+      const now = Date.now();
+      let latestTs = 0;
+      for (const p of client.payments) {
+        const ts = extractPaymentTimestamp(p);
+        if (ts > clearedAt && ts > latestTs) {
+          latestTs = ts;
+        }
+      }
+      if (!latestTs) {
+        return { isLocked: false, remainingMs: 0, label: '' };
+      }
+      const elapsed = now - latestTs;
+      if (elapsed >= 0 && elapsed < PAYMENT_COOLDOWN_MS) {
+        const remainingMs = PAYMENT_COOLDOWN_MS - elapsed;
+        return {
+          isLocked: true,
+          remainingMs,
+          label: formatCooldownRemaining(remainingMs)
+        };
+      }
+      return { isLocked: false, remainingMs: 0, label: '' };
+    }
+
+    function initPaymentHistorySwipeHandlers() {
+      const items = document.querySelectorAll('#modal-container .pay-swipe-item');
+      const ACTION_WIDTH = 86;
+
+      function closeAllExcept(exceptCard) {
+        items.forEach(item => {
+          const card = item.querySelector('.pay-swipe-card');
+          if (card && card !== exceptCard) {
+            card.dataset.open = 'false';
+            card.style.transform = 'translateX(0px)';
+          }
+        });
+      }
+
+      items.forEach(item => {
+        const card = item.querySelector('.pay-swipe-card');
+        if (!card) return;
+
+        let startX = 0;
+        let startY = 0;
+        let baseOffset = 0;
+        let currentOffset = 0;
+        let tracking = false;
+        let horizontalLocked = false;
+        let activePointerId = null;
+
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          tracking = true;
+          horizontalLocked = false;
+          activePointerId = e.pointerId;
+          startX = e.clientX;
+          startY = e.clientY;
+          baseOffset = card.dataset.open === 'true' ? -ACTION_WIDTH : 0;
+          currentOffset = baseOffset;
+          closeAllExcept(card);
+        });
+
+        card.addEventListener('pointermove', (e) => {
+          if (!tracking || e.pointerId !== activePointerId) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+
+          if (!horizontalLocked) {
+            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+              tracking = false;
+              return;
+            }
+            if (Math.abs(dx) > 8) {
+              horizontalLocked = true;
+              card.classList.add('is-dragging');
+              if (card.setPointerCapture) {
+                try { card.setPointerCapture(e.pointerId); } catch (_) {}
+              }
+            } else {
+              return;
+            }
+          }
+
+          let next = baseOffset + dx;
+          if (next > 0) next = 0;
+          if (next < -ACTION_WIDTH - 24) next = -ACTION_WIDTH - 24;
+          currentOffset = next;
+          card.style.transform = `translateX(${next}px)`;
+        });
+
+        const finishDrag = (e) => {
+          if (!tracking || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+          tracking = false;
+          card.classList.remove('is-dragging');
+
+          if (!horizontalLocked) {
+            // Tapping an open card closes it cleanly
+            if (card.dataset.open === 'true') {
+              card.dataset.open = 'false';
+              card.style.transform = 'translateX(0px)';
+            }
+            activePointerId = null;
+            return;
+          }
+
+          const shouldOpen = currentOffset <= -(ACTION_WIDTH * 0.45);
+          card.dataset.open = shouldOpen ? 'true' : 'false';
+          card.style.transform = shouldOpen ? `translateX(-${ACTION_WIDTH}px)` : 'translateX(0px)';
+          activePointerId = null;
+        };
+
+        card.addEventListener('pointerup', finishDrag);
+        card.addEventListener('pointercancel', finishDrag);
+      });
+    }
+
+    function deleteClientPayment(clientId, paymentIndex) {
+      const client = state.clients.find(c => c.id === clientId);
+      if (!client || !Array.isArray(client.payments)) return;
+      const idx = Number(paymentIndex);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= client.payments.length) return;
+
+      const removed = client.payments[idx];
+      const wasLatest = idx === client.payments.length - 1;
+      const todayISO = getRelativeDateISO(0);
+      const curPrefix = todayISO.slice(0, 7); // YYYY-MM
+      const removedTs = extractPaymentTimestamp(removed);
+      const removedRecordedISO = removedTs > 0 ? getLocalDateISOFromMs(removedTs) : '';
+      const isFromToday = (removed && removed.date === todayISO) || (removedRecordedISO === todayISO);
+      const isFromCurrentMonth = (removed && typeof removed.date === 'string' && removed.date.startsWith(curPrefix)) || removedRecordedISO.startsWith(curPrefix);
+
+      client.payments.splice(idx, 1);
+
+      // Revert dueDate when removing a payment so the client leaves "Em dia" if in the current month
+      const now = new Date();
+      const curYearMonth = now.getFullYear() * 12 + (now.getMonth() + 1);
+      const getYM = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}/.test(iso)) return 0;
+        const [yy, mm] = iso.split('-').map(Number);
+        return yy * 12 + mm;
+      };
+
+      if (wasLatest && removed && removed.previousDueDate) {
+        client.dueDate = removed.previousDueDate;
+      } else if ((wasLatest || isFromCurrentMonth) && getYM(client.dueDate) > curYearMonth) {
+        client.dueDate = subtractOneMonthISO(client.dueDate);
+      }
+
+      // If deleting a current-month payment left no payment for the current month (or emptied history),
+      // bring a future dueDate back to the current month so status recalculates accurately.
+      const hasRemainingCurrentMonthPay = client.payments.some(p => {
+        const ts = extractPaymentTimestamp(p);
+        const recISO = ts > 0 ? getLocalDateISOFromMs(ts) : '';
+        return (typeof p.date === 'string' && p.date.startsWith(curPrefix)) || recISO.startsWith(curPrefix);
+      });
+      if ((client.payments.length === 0 || (isFromCurrentMonth && !hasRemainingCurrentMonthPay)) && getYM(client.dueDate) > curYearMonth) {
+        const [, , dueDay] = client.dueDate.split('-').map(Number);
+        const curY = now.getFullYear();
+        const curM = now.getMonth() + 1;
+        const maxDays = new Date(curY, curM, 0).getDate();
+        const safeDay = Math.min(dueDay || 1, maxDays);
+        client.dueDate = `${curY}-${String(curM).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+      }
+
+      // If the deleted record is from the current date, immediately waive the 24h cooldown
+      if (isFromToday) {
+        client.paymentCooldownClearedAt = Date.now();
+      }
+
+      saveState();
+      renderCurrentView();
+      openClientDetailsModal(clientId);
+      showToast(isFromToday
+        ? 'Registro apagado. Novo pagamento liberado!'
+        : 'Registro de pagamento apagado.');
+    }
+
     // Client Full Details Modal
     function openClientDetailsModal(clientId) {
       const client = state.clients.find(c => c.id === clientId);
@@ -2378,6 +2828,10 @@
       const isOverdue = status === 'atrasado';
       const isNearDue = status === 'proximo';
       const isNormal = status === 'normal';
+      const cooldown = getPaymentCooldownInfo(client);
+      const paymentsWithIdx = (client.payments || [])
+        .map((p, origIdx) => ({ p, origIdx }))
+        .reverse();
 
       openModal(`
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/60">
@@ -2388,7 +2842,7 @@
             <div class="min-w-0">
               <h3 class="font-display font-bold text-base sm:text-lg text-slate-800 truncate">${escapeHTML(client.name)}</h3>
               <span class="text-xs font-bold ${isOverdue ? 'text-red-600' : isNearDue ? 'text-amber-700' : isNormal ? 'text-[#0a7396]' : 'text-emerald-600'}">
-                ${isOverdue ? `Pagamento atrasado (${diff} ${diff === 1 ? 'dia' : 'dias'})` : isNearDue ? 'Próximo do pagamento' : isNormal ? 'Normal' : 'Pagamento em dia'}
+                ${isOverdue ? `Pagamento atrasado (${diff} ${diff === 1 ? 'dia' : 'dias'})` : isNearDue ? 'Vence hoje' : isNormal ? 'Normal' : 'Pagamento em dia'}
               </span>
             </div>
           </div>
@@ -2428,11 +2882,23 @@
             </div>
           ` : ''}
 
-          <!-- Primary Action: Registrar Pagamento -->
-          <button onclick="openReceivePaymentModal('${client.id}')" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-sm shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2">
-            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-            <span>Registrar Pagamento Recebido</span>
-          </button>
+          <!-- Primary Action: Registrar Pagamento (24h cooldown enforced) -->
+          ${cooldown.isLocked ? `
+            <div class="space-y-1.5">
+              <button type="button" disabled class="w-full py-3.5 px-4 rounded-2xl bg-slate-100 text-slate-400 border border-slate-200 font-display font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2">
+                <i data-lucide="clock" class="w-5 h-5 shrink-0"></i>
+                <span>Disponível em ${cooldown.label}</span>
+              </button>
+              <p class="text-[11px] text-slate-500 text-center leading-snug">
+                Novo pagamento liberado 24h após o último registro. Se registrou errado hoje, arraste o item no histórico para a esquerda para apagar.
+              </p>
+            </div>
+          ` : `
+            <button onclick="openReceivePaymentModal('${client.id}')" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-sm shadow-sm active:scale-[0.99] transition flex items-center justify-center gap-2">
+              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              <span>Registrar Pagamento Recebido</span>
+            </button>
+          `}
 
           <!-- Secondary Actions Grid -->
           <div class="grid grid-cols-2 gap-2.5">
@@ -2458,23 +2924,39 @@
             `}
           </div>
 
-          <!-- Payment History Section -->
+          <!-- Payment History Section (swipe/drag left to delete) -->
           <div class="pt-2 border-t border-slate-100">
-            <h4 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-              <i data-lucide="receipt" class="w-4 h-4 text-aqua-600"></i>
-              <span>Histórico de Pagamentos (${(client.payments || []).length})</span>
-            </h4>
-            ${(!client.payments || client.payments.length === 0) ? `
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <h4 class="font-display font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <i data-lucide="receipt" class="w-4 h-4 text-aqua-600"></i>
+                <span>Histórico de Pagamentos (${paymentsWithIdx.length})</span>
+              </h4>
+              ${paymentsWithIdx.length > 0 ? `
+                <span class="text-[10px] font-semibold text-slate-400 flex items-center gap-1 shrink-0">
+                  <i data-lucide="move-left" class="w-3 h-3"></i>
+                  <span>Arraste p/ apagar</span>
+                </span>
+              ` : ''}
+            </div>
+            ${paymentsWithIdx.length === 0 ? `
               <p class="text-xs text-slate-400 text-center py-3 bg-slate-50 rounded-xl">Nenhum pagamento registrado ainda.</p>
             ` : `
-              <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
-                ${[...client.payments].reverse().map(p => `
-                  <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                    <div>
-                      <p class="font-bold text-slate-800">${formatCurrency(p.amount)}</p>
-                      <p class="text-[11px] text-slate-500">Pago em ${formatDateBR(p.date)} • ${escapeHTML(p.method || 'PIX')}</p>
+              <div class="space-y-2 max-h-44 overflow-y-auto pr-1">
+                ${paymentsWithIdx.map(({ p, origIdx }) => `
+                  <div class="pay-swipe-item bg-red-600">
+                    <button type="button" onclick="deleteClientPayment('${client.id}', ${origIdx})"
+                      aria-label="Apagar registro de pagamento"
+                      class="absolute inset-y-0 right-0 w-[86px] bg-red-600 hover:bg-red-700 active:bg-red-800 text-white font-bold text-[11px] flex flex-col items-center justify-center gap-0.5 transition-colors">
+                      <i data-lucide="trash-2" class="w-4 h-4 stroke-[2.4]"></i>
+                      <span>Apagar</span>
+                    </button>
+                    <div class="pay-swipe-card flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs cursor-grab active:cursor-grabbing" data-open="false">
+                      <div class="min-w-0 pr-2">
+                        <p class="font-bold text-slate-800">${formatCurrency(p.amount)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">Pago em ${formatDateBR(p.date)} • ${escapeHTML(p.method || 'PIX')}</p>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 shrink-0">Recebido</span>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Recebido</span>
                   </div>
                 `).join('')}
               </div>
@@ -2490,44 +2972,79 @@
           </div>
         </div>
       `);
+      initPaymentHistorySwipeHandlers();
+    }
+
+    function selectPayMethod(method) {
+      const hiddenInput = document.getElementById('pay-method');
+      if (hiddenInput) hiddenInput.value = method;
+      document.querySelectorAll('.pay-method-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-method') === method;
+        btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        btn.className = `pay-method-btn py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.98] min-w-0 ${
+          isSelected
+            ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+            : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/50'
+        }`;
+      });
     }
 
     // Receive Payment Modal
     function openReceivePaymentModal(clientId) {
       const client = state.clients.find(c => c.id === clientId);
       if (!client) return;
+      const cooldown = getPaymentCooldownInfo(client);
+      if (cooldown.isLocked) {
+        showToast(`Aguarde ${cooldown.label} para registrar um novo pagamento.`, 'error');
+        return;
+      }
       const todayISO = getRelativeDateISO(0);
       const nextDueISO = addOneMonthISO(client.dueDate);
+      const methods = [
+        { value: 'PIX', label: 'PIX', icon: 'qr-code' },
+        { value: 'Dinheiro', label: 'Dinheiro', icon: 'banknote' },
+        { value: 'Transferência', label: 'Transferência', icon: 'arrow-left-right' },
+        { value: 'Cartão', label: 'Cartão', icon: 'credit-card' }
+      ];
 
       openModal(`
-        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-emerald-50/70">
-          <h3 class="font-display font-bold text-lg text-emerald-950">Registrar Pagamento</h3>
-          <button onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-emerald-50/70 shrink-0">
+          <h3 class="font-display font-bold text-base sm:text-lg text-emerald-950">Registrar Pagamento</h3>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Fechar">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
 
-        <form onsubmit="confirmReceivePayment(event, '${client.id}')" class="p-5 space-y-4">
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            <p class="text-xs text-slate-500">Cliente</p>
-            <p class="font-display font-bold text-base text-slate-800">${escapeHTML(client.name)}</p>
-            <p class="text-sm font-extrabold text-emerald-700 mt-1">${formatCurrency(client.monthlyValue)}</p>
+        <form onsubmit="confirmReceivePayment(event, '${client.id}')" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
+          <div class="px-4 py-4 sm:py-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-center space-y-1">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</p>
+            <p class="font-display font-extrabold text-lg sm:text-xl text-slate-800 leading-tight break-words max-w-full">${escapeHTML(client.name)}</p>
+            <p class="font-display text-xl sm:text-2xl font-extrabold text-emerald-700 pt-0.5">${formatCurrency(client.monthlyValue)}</p>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-3.5">
             <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Data Recebimento</label>
+              <label for="pay-date" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Data Recebimento</label>
               <input type="date" id="pay-date" required value="${todayISO}"
-                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-emerald-400 outline-none" />
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-emerald-400 outline-none" />
             </div>
+
             <div>
-              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Forma</label>
-              <select id="pay-method" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-emerald-400 outline-none">
-                <option value="PIX">PIX</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Transferência">Transferência</option>
-                <option value="Cartão">Cartão</option>
-              </select>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Forma de pagamento</label>
+              <input type="hidden" id="pay-method" value="PIX" />
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                ${methods.map((m, idx) => `
+                  <button type="button" data-method="${m.value}" aria-pressed="${idx === 0 ? 'true' : 'false'}" onclick="selectPayMethod('${m.value}')"
+                    class="pay-method-btn py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-[0.98] min-w-0 ${
+                      idx === 0
+                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/50'
+                    }">
+                    <i data-lucide="${m.icon}" class="w-3.5 h-3.5 shrink-0"></i>
+                    <span class="truncate">${m.label}</span>
+                  </button>
+                `).join('')}
+              </div>
             </div>
           </div>
 
@@ -2536,11 +3053,11 @@
             <span>Ao confirmar, o próximo vencimento será atualizado automaticamente para <strong>${formatDateBR(nextDueISO)}</strong>.</span>
           </div>
 
-          <div class="flex items-center gap-3 pt-2">
-            <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-xl font-bold text-sm text-slate-600 bg-slate-100">
+          <div class="flex items-center gap-2.5 sm:gap-3 pt-1">
+            <button type="button" onclick="closeModal()" class="flex-1 py-3 px-3 rounded-xl font-bold text-xs sm:text-sm text-slate-600 bg-slate-100 hover:bg-slate-200/70 transition">
               Cancelar
             </button>
-            <button type="submit" class="flex-1 py-3 rounded-xl font-bold text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm">
+            <button type="submit" class="flex-1 py-3 px-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm active:scale-[0.98] transition">
               Confirmar Recebimento
             </button>
           </div>
@@ -2553,17 +3070,28 @@
       const client = state.clients.find(c => c.id === clientId);
       if (!client) return;
 
+      const cooldown = getPaymentCooldownInfo(client);
+      if (cooldown.isLocked) {
+        showToast(`Aguarde ${cooldown.label} para registrar um novo pagamento.`, 'error');
+        return;
+      }
+
       const payDate = document.getElementById('pay-date').value || getRelativeDateISO(0);
       const payMethod = document.getElementById('pay-method').value;
+      const nowMs = Date.now();
+      const previousDueDate = client.dueDate;
 
       if (!client.payments) client.payments = [];
       client.payments.push({
-        id: 'pay_' + Date.now(),
+        id: 'pay_' + nowMs,
         date: payDate,
         amount: Number(client.monthlyValue),
         method: payMethod,
-        status: 'Pago'
+        status: 'Pago',
+        recordedAt: nowMs,
+        previousDueDate
       });
+      delete client.paymentCooldownClearedAt;
 
       // Advance due date by 1 month automatically
       client.dueDate = addOneMonthISO(client.dueDate);
@@ -3572,7 +4100,7 @@
         .sort((a, b) => {
           if (a.isUnassigned && !b.isUnassigned) return 1;
           if (!a.isUnassigned && b.isUnassigned) return -1;
-          return a.title.localeCompare(b.title, 'pt-BR');
+          return (a.title || '').trim().localeCompare((b.title || '').trim(), 'pt-BR', { sensitivity: 'base' });
         });
 
       const lastResetLabel = rp.lastResetAt
@@ -3592,42 +4120,40 @@
           ${totalCount > 0 ? `
             <!-- Weekly Progress & Reset Card -->
             <section class="bg-white rounded-[26px] p-5 border border-slate-200/70 shadow-card space-y-4">
-              <div class="flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <h3 class="font-display font-bold text-base text-[#0f2530] leading-tight">Progresso da Semana</h3>
-                  <p class="text-xs text-slate-500 mt-0.5 truncate">${escapeHTML(lastResetLabel)}</p>
+              <div class="space-y-3">
+                <div class="flex items-center gap-2.5 text-left">
+                  <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs shrink-0">
+                    <i data-lucide="calendar-check-2" class="w-5 h-5 stroke-[2.3]"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="font-display font-bold text-base text-[#0f2530] leading-tight">Progresso da Semana</h3>
+                    <p class="text-xs text-slate-500">Resumo das visitas da sua rota</p>
+                  </div>
                 </div>
-                <button type="button" onclick="openResetRouteModal()"
-                  ${!hasAnyMarked ? 'disabled' : ''}
-                  class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl font-bold text-xs transition shadow-xs ${hasAnyMarked
-                    ? 'bg-aqua-600 hover:bg-aqua-700 text-white active:scale-[0.98]'
-                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
-                  <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 stroke-[2.5]"></i>
-                  <span>Começar de novo</span>
-                </button>
+                <div class="flex justify-center">
+                  <button type="button" onclick="openResetRouteModal()"
+                    ${!hasAnyMarked ? 'disabled' : ''}
+                    class="w-full sm:w-auto sm:min-w-[220px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs ${hasAnyMarked
+                      ? 'bg-aqua-600 hover:bg-aqua-700 text-white active:scale-[0.98]'
+                      : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4 stroke-[2.5] shrink-0"></i>
+                    <span>Começar de novo</span>
+                  </button>
+                </div>
               </div>
 
-              <div class="space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-700">${doneCount} de ${totalCount} concluído${doneCount === 1 ? '' : 's'}</span>
-                  <span class="font-display font-extrabold text-aqua-700">${progressPct}%</span>
+              <div class="grid grid-cols-3 gap-2">
+                <div class="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-2.5 text-center">
+                  <p class="font-display font-extrabold text-base sm:text-lg text-amber-700 leading-tight">${pendingCount}</p>
+                  <p class="text-[10px] font-bold uppercase text-amber-700 mt-0.5">Pendentes</p>
                 </div>
-                <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: ${progressPct}%"></div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2.5 text-center">
+                  <p class="font-display font-extrabold text-base sm:text-lg text-[#0f2530] leading-tight">${todoCount}</p>
+                  <p class="text-[10px] font-bold uppercase text-slate-500 mt-0.5">A fazer</p>
                 </div>
-                <div class="grid grid-cols-3 gap-2 pt-1">
-                  <div class="rounded-xl bg-slate-50 border border-slate-200/70 px-2.5 py-2 text-center">
-                    <p class="font-display font-extrabold text-base text-[#0f2530] leading-tight">${todoCount}</p>
-                    <p class="text-[10px] font-bold uppercase text-slate-500">A fazer</p>
-                  </div>
-                  <div class="rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-2 text-center">
-                    <p class="font-display font-extrabold text-base text-amber-700 leading-tight">${pendingCount}</p>
-                    <p class="text-[10px] font-bold uppercase text-amber-700">Pendentes</p>
-                  </div>
-                  <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-2 text-center">
-                    <p class="font-display font-extrabold text-base text-emerald-700 leading-tight">${doneCount}</p>
-                    <p class="text-[10px] font-bold uppercase text-emerald-700">Concluídos</p>
-                  </div>
+                <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-2.5 py-2.5 text-center">
+                  <p class="font-display font-extrabold text-base sm:text-lg text-emerald-700 leading-tight">${doneCount}</p>
+                  <p class="text-[10px] font-bold uppercase text-emerald-700 mt-0.5">Concluído</p>
                 </div>
               </div>
             </section>
@@ -3676,7 +4202,7 @@
               </section>
             ` : `
               <!-- Neighborhood Route Cards -->
-              <div class="space-y-3.5">
+              <div class="flex flex-col gap-3.5">
                 ${sortedGroups.map(group => renderRouteNeighborhoodCard(group)).join('')}
               </div>
             `}
@@ -3702,7 +4228,7 @@
       const isComplete = grpTotal > 0 && grpDone === grpTotal;
 
       const sortedClients = [...group.visibleItems].sort((a, b) =>
-        (a.client.name || '').localeCompare(b.client.name || '', 'pt-BR')
+        (a.client.name || '').trim().localeCompare((b.client.name || '').trim(), 'pt-BR', { sensitivity: 'base' })
       );
 
       return `
@@ -3772,21 +4298,8 @@
             </div>
           </div>
 
-          <!-- Full-width Centered Action Checkboxes: Concluído & Pendente -->
+          <!-- Full-width Centered Action Checkboxes: Pendente (left) & Concluído (right) -->
           <div class="grid grid-cols-2 gap-2.5 w-full pt-0.5">
-            <button type="button" onclick="toggleRouteClientStatus('${escapeHTML(client.id)}', 'done')"
-              aria-pressed="${isDone ? 'true' : 'false'}"
-              class="w-full py-2.5 px-3 rounded-2xl border-2 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${isDone
-                ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
-                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50/50'}">
-              <span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors ${isDone
-                ? 'bg-white/25 text-white'
-                : 'border-2 border-slate-300 bg-slate-50 text-transparent'}">
-                <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>
-              </span>
-              <span class="truncate">Concluído</span>
-            </button>
-
             <button type="button" onclick="toggleRouteClientStatus('${escapeHTML(client.id)}', 'pending')"
               aria-pressed="${isPending ? 'true' : 'false'}"
               class="w-full py-2.5 px-3 rounded-2xl border-2 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${isPending
@@ -3798,6 +4311,19 @@
                 <i data-lucide="clock" class="w-3.5 h-3.5 stroke-[2.8]"></i>
               </span>
               <span class="truncate">Pendente</span>
+            </button>
+
+            <button type="button" onclick="toggleRouteClientStatus('${escapeHTML(client.id)}', 'done')"
+              aria-pressed="${isDone ? 'true' : 'false'}"
+              class="w-full py-2.5 px-3 rounded-2xl border-2 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${isDone
+                ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50/50'}">
+              <span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors ${isDone
+                ? 'bg-white/25 text-white'
+                : 'border-2 border-slate-300 bg-slate-50 text-transparent'}">
+                <i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>
+              </span>
+              <span class="truncate">Concluído</span>
             </button>
           </div>
         </div>
@@ -4078,29 +4604,41 @@
       const selectedItemsList = getSelectedOrderItems();
       const totalUnits = selectedItemsList.reduce((sum, i) => sum + i.qty, 0);
 
+      const hasOrderData = hasAnyOrderDraft();
+
       return `
         <div class="tab-content space-y-5">
           <!-- Page Title & Subtitle (matching reference) -->
-          <div class="flex items-end justify-between gap-3">
-            <div>
-              <h2 class="font-display font-extrabold text-3xl text-[#0f2530] tracking-tight">Produtos</h2>
-              <p class="text-sm text-slate-500 mt-1">Monte pedidos de produtos e materiais para seus clientes.</p>
-            </div>
-            ${totalUnits > 0 ? `
-              <button onclick="resetOrderForm()" class="text-xs font-bold text-red-600 bg-red-50 px-3 py-1.5 rounded-full hover:bg-red-100">Limpar</button>
-            ` : ''}
+          <div>
+            <h2 class="font-display font-extrabold text-3xl text-[#0f2530] tracking-tight">Produtos</h2>
+            <p class="text-sm text-slate-500 mt-1">Monte pedidos de produtos e materiais para seus clientes.</p>
           </div>
 
           <!-- Step 1: Client Selection (Para Cliente) -->
-          <div class="bg-white rounded-[26px] p-4 border border-slate-200/70 shadow-card space-y-3.5">
-            <div class="flex items-center justify-between">
-              <h3 class="font-display font-bold text-base text-[#0f2530] flex items-center gap-2">
-                <i data-lucide="user-check" class="w-4 h-4 text-[#0a7396]"></i>
-                <span>Pedido para Cliente</span>
-              </h3>
+          <div class="bg-white rounded-[26px] p-4 sm:p-5 border border-slate-200/70 shadow-card space-y-3.5">
+            <div class="space-y-3">
+              <div class="flex items-center gap-2.5 text-left">
+                <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs shrink-0">
+                  <i data-lucide="clipboard-list" class="w-5 h-5 stroke-[2.3]"></i>
+                </div>
+                <div class="min-w-0">
+                  <h3 class="font-display font-bold text-base text-[#0f2530] leading-tight">Pedido para Cliente</h3>
+                  <p class="text-xs text-slate-500">Selecione ou informe o nome do cliente</p>
+                </div>
+              </div>
+              <div class="flex justify-center">
+                <button type="button" id="btn-reset-order" onclick="openResetOrderModal()"
+                  ${!hasOrderData ? 'disabled' : ''}
+                  class="w-full sm:w-auto sm:min-w-[220px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs ${hasOrderData
+                    ? 'bg-aqua-600 hover:bg-aqua-700 text-white active:scale-[0.98]'
+                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                  <i data-lucide="rotate-ccw" class="w-4 h-4 stroke-[2.5] shrink-0"></i>
+                  <span>Restaurar Pedidos</span>
+                </button>
+              </div>
             </div>
 
-            <div class="space-y-2.5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selecionar Cliente Cadastrado</label>
                 <select id="order-client-select" onchange="selectOrderClient(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
@@ -4111,14 +4649,15 @@
                 </select>
               </div>
               <div>
-                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Ou Informe o Nome do Cliente</label>
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Pesquisar</label>
                 <input type="text" value="${escapeHTML(order.clientId ? '' : (order.customClientName || ''))}" oninput="updateOrderCustomClientName(this.value)" placeholder="Nome do cliente avulso..."
                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
               </div>
             </div>
           </div>
 
-          <!-- Step 2: Product Categories (PACOTES, GARRAFAS, BALDES) -->
+          <!-- Step 2: Product Categories (PACOTES, GARRAFAS, BALDES) stacked in order -->
+          <div class="space-y-4">
           ${PRODUCT_CATALOG.map(cat => {
             if (!order.categoryCustomItems) order.categoryCustomItems = { PACOTES: [], GARRAFAS: [], BALDES: [] };
             const catCustoms = order.categoryCustomItems[cat.category] || [];
@@ -4225,10 +4764,11 @@
             </div>
           `;
           }).join('')}
+          </div>
 
           <!-- Step 3: OUTROS MATERIAIS -->
           <div class="bg-white rounded-[26px] p-4 border border-slate-200/70 shadow-card space-y-3.5">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
                 <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs">
                   <i data-lucide="wrench" class="w-4.5 h-4.5 stroke-[2.5]"></i>
@@ -4378,6 +4918,7 @@
           badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 truncate max-w-[55%]';
         }
       }
+      syncResetOrderButtonState();
     }
 
     function changeProductQty(prodId, delta) {
@@ -4449,6 +4990,77 @@
       state.currentOrder.customItems = (state.currentOrder.customItems || []).filter(i => i.id !== id);
       saveState();
       renderCurrentView();
+    }
+
+    function hasAnyOrderDraft() {
+      const order = state.currentOrder || {};
+      if (order.clientId || (order.customClientName || '').trim()) return true;
+      const quantities = order.quantities || {};
+      if (Object.values(quantities).some(q => Number(q) > 0)) return true;
+      const catCustoms = order.categoryCustomItems || {};
+      const hasCatCustom = Object.values(catCustoms).some(arr =>
+        Array.isArray(arr) && arr.some(i => (i.name || '').trim().length > 0 && Number(i.qty || 0) > 0)
+      );
+      if (hasCatCustom) return true;
+      if (Array.isArray(order.customItems) && order.customItems.length > 0) return true;
+      return false;
+    }
+
+    function syncResetOrderButtonState() {
+      const btn = document.getElementById('btn-reset-order');
+      if (!btn) return;
+      const active = hasAnyOrderDraft();
+      btn.disabled = !active;
+      btn.className = `w-full sm:w-auto sm:min-w-[220px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition shadow-xs ${active
+        ? 'bg-aqua-600 hover:bg-aqua-700 text-white active:scale-[0.98]'
+        : 'bg-slate-100 text-slate-400 cursor-not-allowed'}`;
+    }
+
+    function openResetOrderModal() {
+      if (!hasAnyOrderDraft()) return;
+      const selectedCount = getSelectedOrderItems().length;
+      const clientLabel = getCurrentOrderClientName();
+
+      openModal(`
+        <div class="p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
+                <i data-lucide="rotate-ccw" class="w-5 h-5 stroke-[2.3]"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-extrabold text-base text-[#0f2530]">Restaurar pedidos?</h3>
+                <p class="text-xs text-slate-500">Limpa a montagem atual para recomeçar</p>
+              </div>
+            </div>
+            <button type="button" onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="Fechar">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Isso vai limpar ${selectedCount > 0 ? `<strong>${selectedCount} ${selectedCount === 1 ? 'item selecionado' : 'itens selecionados'}</strong>` : 'os dados preenchidos'}${clientLabel ? ` e o cliente <strong>${escapeHTML(clientLabel)}</strong>` : ''} para você montar um novo pedido do zero.
+          </p>
+
+          <div class="space-y-2 pt-1">
+            <button type="button" onclick="confirmResetOrder()"
+              class="w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-aqua-600 hover:bg-aqua-700 shadow-xs active:scale-[0.98] transition">
+              Sim, restaurar pedidos
+            </button>
+            <button type="button" onclick="closeModal()"
+              class="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-slate-500 hover:bg-slate-100 transition">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmResetOrder() {
+      resetOrderForm();
+      closeModal();
+      if (typeof scrollToPageTop === 'function') scrollToPageTop();
+      showToast('Pedido restaurado para recomeçar.');
     }
 
     function resetOrderForm() {
@@ -5242,26 +5854,28 @@
 
             <!-- Company Name & Phone Fields (Locked until clicking "Editar Informações") -->
             <form onsubmit="saveCompanyInfo(event)" class="space-y-3.5">
-              <div>
-                <label for="opt-comp-name" class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome da Empresa</label>
-                <input type="text" id="opt-comp-name" value="${escapeHTML(comp.name)}" ${companyEditMode ? '' : 'disabled'}
-                  oninput="updateCompanyField('name', this.value)" placeholder="Digite o nome da sua empresa..."
-                  class="w-full px-3.5 py-3 rounded-xl border text-sm font-bold outline-none transition ${companyEditMode
-                    ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
-                    : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
-              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div>
+                  <label for="opt-comp-name" class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome da Empresa</label>
+                  <input type="text" id="opt-comp-name" value="${escapeHTML(comp.name)}" ${companyEditMode ? '' : 'disabled'}
+                    oninput="updateCompanyField('name', this.value)" placeholder="Digite o nome da sua empresa..."
+                    class="w-full px-3.5 py-3 rounded-xl border text-sm font-bold outline-none transition ${companyEditMode
+                      ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
+                      : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
+                </div>
 
-              <div>
-                <label for="opt-comp-phone" class="block text-xs font-bold text-slate-500 uppercase mb-1">Telefone de Contato / WhatsApp</label>
-                <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone" value="${escapeHTML(comp.phone)}"
-                  data-prev-phone="${escapeHTML(comp.phone)}"
-                  ${companyEditMode ? '' : 'disabled'}
-                  onfocus="this.dataset.prevPhone = this.value"
-                  oninput="const f = handlePhoneInput(this, event); updateCompanyField('phone', f)"
-                  placeholder="(00) 00000-0000"
-                  class="w-full px-3.5 py-3 rounded-xl border text-sm font-semibold outline-none transition ${companyEditMode
-                    ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
-                    : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
+                <div>
+                  <label for="opt-comp-phone" class="block text-xs font-bold text-slate-500 uppercase mb-1">Telefone de Contato / WhatsApp</label>
+                  <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone" value="${escapeHTML(comp.phone)}"
+                    data-prev-phone="${escapeHTML(comp.phone)}"
+                    ${companyEditMode ? '' : 'disabled'}
+                    onfocus="this.dataset.prevPhone = this.value"
+                    oninput="const f = handlePhoneInput(this, event); updateCompanyField('phone', f)"
+                    placeholder="(00) 00000-0000"
+                    class="w-full px-3.5 py-3 rounded-xl border text-sm font-semibold outline-none transition ${companyEditMode
+                      ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
+                      : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
+                </div>
               </div>
 
               <div class="pt-1">
@@ -5378,24 +5992,47 @@
               </p>
             </div>
 
-            <!-- Custom Message Template -->
-            <div class="space-y-2 pt-2 border-t border-slate-100">
-              <div class="flex items-center justify-between">
-                <label class="text-xs font-bold text-slate-700 uppercase">Texto da Mensagem</label>
-                <button type="button" onclick="resetReminderTemplate()" class="text-[11px] font-bold text-aqua-600 hover:underline">
+            <!-- Custom Message Template (Locked until clicking "Editar Informações") -->
+            <div class="space-y-2.5 pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between gap-2">
+                <label for="opt-reminder-template" class="text-xs font-bold text-slate-700 uppercase">Texto da Mensagem</label>
+                <button type="button" ${reminderTemplateEditMode ? '' : 'disabled'} onclick="resetReminderTemplate()"
+                  class="text-[11px] font-bold transition ${reminderTemplateEditMode
+                    ? 'text-aqua-600 hover:underline cursor-pointer'
+                    : 'text-slate-400 cursor-not-allowed opacity-70'}">
                   Restaurar Padrão
                 </button>
               </div>
 
-              <textarea id="opt-reminder-template" rows="8" oninput="saveReminderTemplate(this.value)" onchange="saveReminderTemplate(this.value)"
+              <textarea id="opt-reminder-template" rows="8" ${reminderTemplateEditMode ? '' : 'disabled'}
                 placeholder="Exemplo:&#10;LEMBRETE DE PAGAMENTO&#10;[Nome da empresa]&#10;&#10;[Saudação], [Nome do cliente]!&#10;&#10;Passando para lembrar que o pagamento mensal do serviço de manutenção da piscina, no valor de *R$ [Valor]*, vence no dia [Data].&#10;&#10;Desde já agradeço pela preferência!"
-                class="w-full p-3.5 rounded-2xl border border-slate-200 focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 outline-none text-xs sm:text-sm leading-relaxed text-slate-700">${escapeHTML(normalizeReminderTemplateForStorage(cfg.template))}</textarea>
+                class="w-full p-3.5 rounded-2xl border outline-none text-xs sm:text-sm leading-relaxed transition ${reminderTemplateEditMode
+                  ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
+                  : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}">${escapeHTML(normalizeReminderTemplateForStorage(cfg.template))}</textarea>
               <p class="text-[11px] text-slate-500 leading-relaxed">
                 Comandos disponíveis entre colchetes: <span class="font-semibold text-slate-700">[Saudação]</span>, <span class="font-semibold text-slate-700">[Nome do cliente]</span>, <span class="font-semibold text-slate-700">[Valor]</span>, <span class="font-semibold text-slate-700">[Data]</span> e <span class="font-semibold text-slate-700">[Nome da empresa]</span>.
               </p>
-              <button type="button" onclick="saveReminderTemplate(document.getElementById('opt-reminder-template').value)" class="w-full py-2.5 rounded-xl bg-aqua-600 hover:bg-aqua-700 text-white font-bold text-xs shadow-xs">
-                Salvar Mensagem Personalizada
-              </button>
+
+              <div class="pt-1">
+                ${reminderTemplateEditMode ? `
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="cancelReminderTemplateEditMode()"
+                      class="w-full py-3 rounded-xl font-bold text-xs sm:text-sm text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+                      Cancelar
+                    </button>
+                    <button type="button" onclick="confirmSaveReminderTemplate()"
+                      class="w-full py-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-aqua-600 hover:bg-aqua-700 shadow-xs transition">
+                      Salvar
+                    </button>
+                  </div>
+                ` : `
+                  <button type="button" onclick="toggleReminderTemplateEditMode(true)"
+                    class="w-full py-3 rounded-xl font-bold text-xs sm:text-sm text-[#084b63] bg-[#eaf5f8] hover:bg-[#d7eef5] border border-[#7dc5dd] shadow-xs transition flex items-center justify-center gap-2">
+                    <i data-lucide="pencil" class="w-4 h-4 stroke-[2.3]"></i>
+                    <span>Editar Informações</span>
+                  </button>
+                `}
+              </div>
             </div>
           </section>
 
@@ -6498,6 +7135,39 @@
       textarea.selectionStart = textarea.selectionEnd = start + tag.length;
     }
 
+    function toggleReminderTemplateEditMode(enabled) {
+      reminderTemplateEditMode = enabled;
+      renderCurrentView();
+      if (enabled) {
+        const textarea = document.getElementById('opt-reminder-template');
+        if (textarea) {
+          textarea.focus();
+          const len = textarea.value.length;
+          textarea.setSelectionRange(len, len);
+        }
+      }
+    }
+
+    function cancelReminderTemplateEditMode() {
+      reminderTemplateEditMode = false;
+      renderCurrentView();
+    }
+
+    function confirmSaveReminderTemplate() {
+      if (!reminderTemplateEditMode) return;
+      const textarea = document.getElementById('opt-reminder-template');
+      const val = textarea ? textarea.value : '';
+      if (!val.trim()) {
+        showToast('Digite o texto da mensagem antes de salvar.', 'error');
+        if (textarea) textarea.focus();
+        return;
+      }
+      saveReminderTemplate(val);
+      reminderTemplateEditMode = false;
+      renderCurrentView();
+      showToast('Texto da mensagem salvo!');
+    }
+
     function saveReminderTemplate(val) {
       if (!val.trim()) return;
       state.reminderSettings.template = normalizeReminderTemplateForStorage(val);
@@ -6505,9 +7175,14 @@
     }
 
     function resetReminderTemplate() {
-      state.reminderSettings.template = getDefaultState().reminderSettings.template;
-      saveState();
-      renderCurrentView();
+      if (!reminderTemplateEditMode) return;
+      const textarea = document.getElementById('opt-reminder-template');
+      const defaultTpl = normalizeReminderTemplateForStorage(getDefaultState().reminderSettings.template);
+      if (textarea) {
+        textarea.value = defaultTpl;
+        textarea.focus();
+      }
+      showToast('Texto padrão carregado. Clique em Salvar para confirmar.');
     }
 
     function toggleApiIntegration(enabled) {
