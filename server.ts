@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isAdminEmail, requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
+import { listAllUsuarios, upsertUsuarioOnLogin } from './src/db/usuarios.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +24,60 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     whatsappConfigured: isWhatsAppConfigured(),
   });
+});
+
+app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const email = req.user?.email;
+    if (!uid || !email) {
+      res.status(400).json({ ok: false, error: 'Conta sem e-mail verificado.' });
+      return;
+    }
+
+    const bodyNome = typeof req.body?.nome === 'string' ? req.body.nome.trim() : '';
+    const tokenNome = typeof req.user?.name === 'string' ? req.user.name.trim() : '';
+    const nome = (bodyNome || tokenNome).slice(0, 120);
+
+    const usuario = await upsertUsuarioOnLogin({ uid, email, nome });
+    res.json({
+      ok: true,
+      usuario: {
+        id: usuario.id,
+        nome: usuario.nome,
+        email: usuario.email,
+        ultimo_login: usuario.ultimoLogin instanceof Date
+          ? usuario.ultimoLogin.toISOString()
+          : String(usuario.ultimoLogin),
+      },
+      isAdmin: isAdminEmail(email),
+    });
+  } catch (error: unknown) {
+    console.error('[api/auth/sync] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao sincronizar usuário.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthRequest, res) => {
+  try {
+    const rows = await listAllUsuarios();
+    res.json({
+      ok: true,
+      usuarios: rows.map((row) => ({
+        id: row.id,
+        nome: row.nome,
+        email: row.email,
+        ultimo_login: row.ultimoLogin instanceof Date
+          ? row.ultimoLogin.toISOString()
+          : String(row.ultimoLogin),
+      })),
+    });
+  } catch (error: unknown) {
+    console.error('[api/admin/usuarios] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao carregar usuários.';
+    res.status(500).json({ ok: false, error: message });
+  }
 });
 
 const waRateBuckets = new Map<string, number[]>();
@@ -187,7 +243,7 @@ async function startServer() {
   app.use(
     express.static(path.resolve(__dirname, 'public'), {
       setHeaders: (res, filePath) => {
-        if (/(?:manifest\.json|apple-touch-icon|pwa-|favicon)/i.test(path.basename(filePath))) {
+        if (/(?:manifest\.json|service-worker\.js|apple-touch-icon|pwa-|favicon)/i.test(path.basename(filePath))) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
       },
