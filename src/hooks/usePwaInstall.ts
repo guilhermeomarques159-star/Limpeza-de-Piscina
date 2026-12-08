@@ -21,10 +21,16 @@ function detectIos(): boolean {
   return isAppleMobile || isIpadOs;
 }
 
+function detectAndroid(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /android/i.test(window.navigator.userAgent || '');
+}
+
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(detectStandalone);
   const [isIos] = useState<boolean>(detectIos);
+  const [isAndroid] = useState<boolean>(detectAndroid);
   const [showIosGuide, setShowIosGuide] = useState(false);
 
   useEffect(() => {
@@ -71,6 +77,7 @@ export function usePwaInstall() {
   return {
     isStandalone,
     isIos,
+    isAndroid,
     canPrompt: Boolean(deferredPrompt),
     showIosGuide,
     setShowIosGuide,

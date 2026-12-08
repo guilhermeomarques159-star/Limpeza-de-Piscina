@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>G.M Piscinas Pro</title>
   <meta id="dynamic-theme-color" name="theme-color" content="#e2eff4" />
   <meta name="theme-color" content="#e2eff4" media="(prefers-color-scheme: light)" />
@@ -77,23 +77,51 @@
       -webkit-tap-highlight-color: transparent;
     }
     html {
+      width: 100%;
       height: 100%;
-      min-height: 100dvh;
-      min-height: -webkit-fill-available;
+      height: 100dvh;
+      overflow: hidden;
       background-color: #e2eff4;
+      touch-action: pan-y;
+      overscroll-behavior: none;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: none;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
     html.dark {
       background-color: #09131a;
     }
     body {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
       background-color: #f4f7f8;
       color: #0f2530;
       width: 100%;
-      min-height: 100dvh;
-      min-height: -webkit-fill-available;
-      overflow-x: hidden;
-      padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      touch-action: none;
+      overscroll-behavior: none;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: none;
       transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    button, a, input, select, textarea, label, [role="button"] {
+      touch-action: manipulation;
+    }
+    .overflow-x-auto, .admin-table-wrap {
+      touch-action: pan-x pan-y;
+    }
+    @supports (-webkit-touch-callout: none) {
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select,
+      textarea {
+        font-size: 16px !important;
+      }
     }
     body::before {
       content: '';
@@ -116,14 +144,22 @@
     }
     #app-shell {
       width: 100%;
-      min-height: 100dvh;
-      min-height: -webkit-fill-available;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
     }
     #app-shell > header {
+      flex: 0 0 auto;
+      position: relative;
+      z-index: 30;
       padding-top: calc(env(safe-area-inset-top, 0px) + 14px);
       padding-left: calc(env(safe-area-inset-left, 0px) + 16px);
       padding-right: calc(env(safe-area-inset-right, 0px) + 16px);
       overflow: visible;
+      touch-action: none;
     }
     #app-shell > header::before {
       content: '';
@@ -139,18 +175,89 @@
     html.dark #app-shell > header::before {
       background-color: #09131a;
     }
+    #ptr-indicator {
+      flex: 0 0 auto;
+      height: 0px;
+      opacity: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #084b63;
+      background-color: #e8f3f7;
+      border-bottom: 1px solid transparent;
+      pointer-events: none;
+      user-select: none;
+      will-change: height, opacity;
+      transition: height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-color 0.2s ease;
+    }
+    #ptr-indicator.ptr-dragging {
+      transition: none;
+    }
+    #ptr-indicator.ptr-visible {
+      border-bottom-color: rgba(125, 197, 221, 0.45);
+    }
+    html.dark #ptr-indicator {
+      color: #bae6fd;
+      background-color: #0c1b24;
+    }
+    html.dark #ptr-indicator.ptr-visible {
+      border-bottom-color: rgba(31, 92, 122, 0.55);
+    }
+    #ptr-icon-wrap {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #d7eef5;
+      color: #0a7396;
+      border: 1px solid #7dc5dd;
+      flex-shrink: 0;
+    }
+    html.dark #ptr-icon-wrap {
+      background-color: #113548;
+      color: #38bdf8;
+      border-color: #1f5c7a;
+    }
+    @keyframes ptrSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    #ptr-indicator.ptr-refreshing #ptr-icon-svg {
+      animation: ptrSpin 0.75s linear infinite;
+    }
     #app-content {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: none;
+      overscroll-behavior-x: none;
+      overscroll-behavior-y: none;
+      touch-action: pan-y;
       padding-left: calc(env(safe-area-inset-left, 0px) + 16px);
       padding-right: calc(env(safe-area-inset-right, 0px) + 16px);
+      padding-bottom: 28px;
     }
     #toast-container {
       top: calc(env(safe-area-inset-top, 0px) + 14px);
     }
     body > nav {
-      padding-top: 6px;
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+      flex: 0 0 auto;
+      position: relative;
+      width: 100%;
+      z-index: 40;
+      padding-top: 4px;
+      padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
       padding-left: env(safe-area-inset-left, 0px);
       padding-right: env(safe-area-inset-right, 0px);
+      touch-action: none;
     }
     body > nav::after {
       content: '';
@@ -176,10 +283,9 @@
     /* Global responsive safeguards across all viewports (320px phones to wide desktops) */
     #app-content {
       width: 100%;
+      max-width: 100%;
       min-width: 0;
       box-sizing: border-box;
-      margin-left: auto;
-      margin-right: auto;
     }
     .tab-content {
       width: 100%;
@@ -199,165 +305,115 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
+      max-width: 100%;
       min-height: 44px;
+      box-sizing: border-box;
+    }
+    @media (min-width: 640px) {
+      .tab-content input[type="time"]#opt-reminder-time {
+        width: 136px;
+      }
     }
     .tab-content button {
       min-width: 0;
     }
-    /* Bottom navigation bar responsive scaling (Phones, Tablets & Desktops) */
     #bottom-nav-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      align-items: stretch;
-      height: 60px;
-      gap: 3px;
-      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      width: 100%;
+      height: auto;
+      gap: 2px;
+      padding: 4px 4px calc(4px + min(env(safe-area-inset-bottom, 0px), 10px));
       box-sizing: border-box;
     }
     #bottom-nav-grid.has-admin {
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 1px;
+      padding-left: 2px;
+      padding-right: 2px;
     }
     #bottom-nav-grid .nav-btn {
-      display: flex;
+      display: inline-flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 4px;
-      padding: 4px 2px;
+      flex: 0 1 auto;
+      width: auto;
+      height: auto;
       min-width: 0;
-      border-radius: 0.85rem !important;
+      gap: 3px;
+      padding: 5px 7px;
+      border-radius: 0.75rem !important;
+    }
+    #bottom-nav-grid.has-admin .nav-btn {
+      padding: 5px 4px;
     }
     #bottom-nav-grid .nav-btn.hidden {
       display: none !important;
     }
+    #bottom-nav-grid .nav-btn .nav-icon-wrap {
+      width: 23px;
+      height: 23px;
+    }
+    #bottom-nav-grid .nav-btn svg {
+      width: 22px;
+      height: 22px;
+    }
     #bottom-nav-grid .nav-btn .nav-label {
-      font-size: 9.5px;
-      line-height: 1.05;
+      font-size: 10.5px;
+      line-height: 1.1;
       letter-spacing: -0.015em;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
+      overflow: visible;
+      text-overflow: clip;
       display: block;
       text-align: center;
     }
     #bottom-nav-grid.has-admin .nav-btn .nav-label {
-      font-size: 9px;
+      font-size: 9.8px;
       letter-spacing: -0.02em;
     }
-    @media (max-width: 380px) {
-      #app-shell > header,
-      #app-content {
-        padding-left: calc(env(safe-area-inset-left, 0px) + 12px);
-        padding-right: calc(env(safe-area-inset-right, 0px) + 12px);
+    @media (max-width: 375px) {
+      #bottom-nav-grid .nav-btn {
+        padding: 5px 5px;
       }
-      #bottom-nav-grid {
-        height: 58px;
-        gap: 2px;
-        padding: 3px 4px;
+      #bottom-nav-grid.has-admin .nav-btn {
+        padding: 5px 3px;
+      }
+      #bottom-nav-grid .nav-btn svg {
+        width: 20px;
+        height: 20px;
       }
       #bottom-nav-grid .nav-btn .nav-label {
-        font-size: 8.5px;
+        font-size: 9.8px;
       }
       #bottom-nav-grid.has-admin .nav-btn .nav-label {
-        font-size: 7.8px;
+        font-size: 8.8px;
         letter-spacing: -0.03em;
       }
-      #bottom-nav-grid.has-admin .nav-btn svg {
-        width: 17px;
-        height: 17px;
-      }
     }
-    /* Small tablets & large phones landscape (640px – 767px) */
     @media (min-width: 640px) {
-      body {
-        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-      }
       #bottom-nav-grid {
-        height: 64px;
+        padding: 5px 16px calc(5px + min(env(safe-area-inset-bottom, 0px), 10px));
         gap: 6px;
-        padding: 4px 16px;
       }
-      #bottom-nav-grid .nav-btn {
-        gap: 5px;
-        padding: 6px 6px;
-        border-radius: 0.95rem !important;
+      #bottom-nav-grid .nav-btn,
+      #bottom-nav-grid.has-admin .nav-btn {
+        padding: 7px 14px;
+        gap: 4px;
       }
       #bottom-nav-grid .nav-btn .nav-icon-wrap {
-        width: 24px;
-        height: 24px;
+        width: 25px;
+        height: 25px;
       }
       #bottom-nav-grid .nav-btn svg {
-        width: 22px;
-        height: 22px;
-      }
-      #bottom-nav-grid .nav-btn .nav-label,
-      #bottom-nav-grid.has-admin .nav-btn .nav-label {
-        font-size: 11.5px;
-        letter-spacing: -0.01em;
-        overflow: visible;
-        text-overflow: clip;
-      }
-    }
-    /* Tablets portrait & mid-size tablets (768px – 1023px): stacked icon + label so NO text ever truncates */
-    @media (min-width: 768px) {
-      #app-shell > header,
-      #app-content {
-        padding-left: calc(env(safe-area-inset-left, 0px) + 32px);
-        padding-right: calc(env(safe-area-inset-right, 0px) + 32px);
-      }
-      body {
-        padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-      }
-      body > nav {
-        padding-top: 6px;
-        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
-      }
-      #bottom-nav-grid {
-        height: 68px;
-        gap: 10px;
-        padding: 4px 32px;
-      }
-      #bottom-nav-grid .nav-btn {
-        flex-direction: column;
-        gap: 6px;
-        padding: 8px 8px;
-        border-radius: 1rem !important;
-      }
-      #bottom-nav-grid .nav-btn .nav-icon-wrap {
         width: 24px;
         height: 24px;
-      }
-      #bottom-nav-grid .nav-btn svg {
-        width: 23px;
-        height: 23px;
       }
       #bottom-nav-grid .nav-btn .nav-label,
       #bottom-nav-grid.has-admin .nav-btn .nav-label {
         font-size: 12px;
-        letter-spacing: 0;
-      }
-      /* Larger comfortable touch buttons inside pages on tablet/desktop */
-      .tab-content .btn-client-cta {
-        min-height: 44px;
-      }
-    }
-    /* Large tablets landscape & Desktop (1024px+): keep stacked icon above label */
-    @media (min-width: 1024px) {
-      #bottom-nav-grid {
-        height: 68px;
-        gap: 12px;
-        padding: 4px 32px;
-      }
-      #bottom-nav-grid .nav-btn {
-        flex-direction: column;
-        gap: 6px;
-        padding: 8px 10px;
-        border-radius: 1rem !important;
-      }
-      #bottom-nav-grid .nav-btn .nav-label,
-      #bottom-nav-grid.has-admin .nav-btn .nav-label {
-        font-size: 12.5px;
+        letter-spacing: -0.01em;
       }
     }
     .admin-table-wrap {
@@ -375,6 +431,16 @@
     }
     html.dark .admin-table-row:hover {
       background-color: #10232f !important;
+    }
+    .admin-devices-count {
+      background-color: #d7eef5;
+      color: #084b63;
+      border: 1px solid #7dc5dd;
+    }
+    html.dark .admin-devices-count {
+      background-color: #113548;
+      color: #38bdf8;
+      border-color: #1f5c7a;
     }
     html, body, #app-shell {
       max-width: 100%;
@@ -844,6 +910,7 @@
       background-color: #0b1720 !important;
     }
     html.dark .bg-slate-50,
+    html.dark .bg-slate-50\/70,
     html.dark .bg-slate-50\/80 {
       background-color: #142836 !important;
     }
@@ -1230,6 +1297,10 @@
       pointer-events: none !important;
       user-select: none !important;
     }
+    body.modal-open #app-content {
+      overflow: hidden !important;
+      touch-action: none !important;
+    }
     #modal-backdrop {
       background-color: rgba(8, 19, 28, 0.72);
       backdrop-filter: blur(7px);
@@ -1329,12 +1400,12 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col items-center pointer-events-none max-w-[90vw]"></div>
 
-  <!-- Main App Shell (Full-screen edge-to-edge for large iPhone displays) -->
-  <div id="app-shell" class="w-full min-h-[100dvh] flex flex-col">
+  <!-- Main App Shell (Fixed header + scrollable main + fixed bottom nav) -->
+  <div id="app-shell" class="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
 
-    <!-- Top Brand Header (Full-width edge-to-edge with safe-area top support) -->
-    <header class="w-full bg-[#f4f7f8]/95 backdrop-blur-md pb-3 sticky top-0 z-30">
-      <div class="w-full max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+    <!-- Top Brand Header (Always fixed at top with safe-area support) -->
+    <header class="w-full bg-[#f4f7f8]/95 backdrop-blur-md pb-3 shrink-0 z-30">
+      <div class="w-full flex items-center justify-between gap-2 sm:gap-3">
         <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div id="header-logo-container" class="company-logo-slot w-10 h-10 sm:w-11 sm:h-11 rounded-2xl brand-avatar-frame shrink-0">
             <svg viewBox="0 0 40 40" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="G.M Piscinas Pro">
@@ -1411,16 +1482,27 @@
       </div>
     </header>
 
-    <!-- Main Dynamic View Area -->
-    <main id="app-content" class="w-full max-w-5xl xl:max-w-6xl mx-auto flex-1 pt-4 md:pt-6 pb-10 space-y-5">
+    <!-- Pull-to-Refresh Indicator (active only when #app-content scrollTop === 0) -->
+    <div id="ptr-indicator" aria-live="polite" aria-hidden="true">
+      <span id="ptr-icon-wrap">
+        <svg id="ptr-icon-svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </span>
+      <span id="ptr-label">Puxe para atualizar</span>
+    </div>
+
+    <!-- Main Dynamic View Area (Sole vertically scrollable region) -->
+    <main id="app-content" class="w-full flex-1 min-h-0 overflow-y-auto pt-4 md:pt-6 pb-8 space-y-5">
       <!-- Views will be injected here via JS -->
     </main>
 
   </div>
 
-  <!-- Fixed Bottom Navigation Bar (Raised above iOS Home Indicator, responsive for phones, tablets & desktops) -->
-  <nav class="fixed bottom-0 left-0 right-0 w-full bg-white border-t border-slate-200 shadow-nav z-40">
-    <div id="bottom-nav-grid" class="w-full max-w-5xl xl:max-w-6xl mx-auto">
+  <!-- Fixed Bottom Navigation Bar -->
+  <nav class="shrink-0 w-full bg-white border-t border-slate-200 shadow-nav z-40">
+    <div id="bottom-nav-grid" class="w-full">
       <button type="button" onclick="switchTab('inicial')" id="nav-inicial" class="nav-btn active-nav h-full w-full min-w-0 transition-all text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
           <svg class="w-[19px] h-[19px] stroke-[2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
@@ -2138,7 +2220,14 @@
       if (tab === 'admin' && appAuthState.isAdmin) {
         loadAdminUsuarios();
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const mainEl = document.getElementById('app-content');
+      if (mainEl) {
+        try {
+          mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (_) {
+          mainEl.scrollTop = 0;
+        }
+      }
     }
 
     function renderCurrentView() {
@@ -2244,8 +2333,15 @@
       return 'Boa noite!';
     }
 
+    function toggleMonthlyForecastVisibility() {
+      state.hideMonthlyForecast = !Boolean(state.hideMonthlyForecast);
+      saveState();
+      renderCurrentView();
+    }
+
     function renderDashboardView() {
       startHeroCarousel();
+      const hideForecast = Boolean(state.hideMonthlyForecast);
       const totalClients = state.clients.length;
       const totalMonthly = state.clients.reduce((sum, c) => sum + Number(c.monthlyValue || 0), 0);
       const overdueClients = state.clients.filter(c => getClientPaymentStatus(c).status === 'atrasado');
@@ -2326,19 +2422,31 @@
                 </div>
                 <div class="min-w-0 flex-1">
                   <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Previsão Mensal</p>
-                  <p class="font-display font-extrabold text-xl sm:text-3xl text-[#0f2530] tracking-tight truncate mt-0.5">
-                    ${formatCurrency(totalMonthly)}
+                  <p class="font-display font-extrabold text-xl sm:text-3xl text-[#0f2530] tracking-tight truncate mt-0.5 ${hideForecast ? 'select-none' : ''}">
+                    ${hideForecast ? 'R$ •••••' : formatCurrency(totalMonthly)}
                   </p>
                 </div>
               </div>
-              <span class="px-3 py-1 rounded-full bg-[#eaf5f8] text-[#0a7396] text-xs font-bold shrink-0 whitespace-nowrap">
-                ${totalClients} ${totalClients === 1 ? 'cliente' : 'clientes'}
-              </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="px-3 py-1 rounded-full bg-[#eaf5f8] text-[#0a7396] text-xs font-bold shrink-0 whitespace-nowrap">
+                  ${totalClients} ${totalClients === 1 ? 'cliente' : 'clientes'}
+                </span>
+                <button
+                  type="button"
+                  onclick="toggleMonthlyForecastVisibility()"
+                  aria-label="${hideForecast ? 'Mostrar valor da previsão mensal' : 'Ocultar valor da previsão mensal'}"
+                  aria-pressed="${hideForecast ? 'true' : 'false'}"
+                  title="${hideForecast ? 'Mostrar valor' : 'Ocultar valor'}"
+                  class="btn-client-cta w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 active:scale-95 transition cursor-pointer"
+                >
+                  <i data-lucide="${hideForecast ? 'eye-off' : 'eye'}" class="w-4 h-4 stroke-[2.3]"></i>
+                </button>
+              </div>
             </div>
 
             <div class="space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-                <span class="text-slate-500 min-w-0">Recebido <strong class="text-emerald-600 font-bold ml-1">${formatCurrency(receivedThisMonth)}</strong></span>
+                <span class="text-slate-500 min-w-0">Recebido <strong class="text-emerald-600 font-bold ml-1 ${hideForecast ? 'select-none' : ''}">${hideForecast ? 'R$ •••••' : formatCurrency(receivedThisMonth)}</strong></span>
                 <span class="text-[#0a7396] font-bold shrink-0">${receivedPercent}%</span>
               </div>
               <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -2968,10 +3076,10 @@
 
     function lockBackgroundScroll() {
       if (isBodyScrollLocked) return;
-      lockedScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+      const mainEl = document.getElementById('app-content');
+      lockedScrollY = mainEl ? mainEl.scrollTop : (window.scrollY || 0);
       document.documentElement.classList.add('modal-open');
       document.body.classList.add('modal-open');
-      document.body.style.top = `-${lockedScrollY}px`;
       const appShell = document.getElementById('app-shell');
       const bottomNav = document.querySelector('body > nav');
       if (appShell) appShell.setAttribute('aria-hidden', 'true');
@@ -2984,13 +3092,13 @@
       const restoreY = lockedScrollY;
       document.documentElement.classList.remove('modal-open');
       document.body.classList.remove('modal-open');
-      document.body.style.top = '';
       const appShell = document.getElementById('app-shell');
       const bottomNav = document.querySelector('body > nav');
       if (appShell) appShell.removeAttribute('aria-hidden');
       if (bottomNav) bottomNav.removeAttribute('aria-hidden');
       isBodyScrollLocked = false;
-      window.scrollTo(0, restoreY);
+      const mainEl = document.getElementById('app-content');
+      if (mainEl) mainEl.scrollTop = restoreY;
     }
 
     function openModal(htmlContent) {
@@ -5497,14 +5605,14 @@
                 }).join('')}
 
                 <!-- Quick Add Custom Item Input for this Category -->
-                <div class="px-4 py-3 bg-slate-50/70 flex items-center justify-between gap-2.5">
+                <div class="px-4 py-3 bg-[#f2f9fb] flex items-center justify-between gap-2.5">
                   <div class="flex-1 min-w-0">
                     <input
                       type="text"
                       id="new-cat-item-${cat.category}"
                       oninput="handleNewCategoryCustomTyping('${cat.category}', this.value)"
                       placeholder="+ Adicionar outro item em ${cat.category.toLowerCase()}..."
-                      class="w-full px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-white text-xs sm:text-sm font-medium text-[#0f2530] placeholder:text-slate-400 focus:border-solid focus:border-[#0a7396] focus:ring-2 focus:ring-[#0a7396]/20 outline-none"
+                      class="w-full px-3 py-2 rounded-xl border border-dashed border-[#9ec8d8] bg-white text-xs sm:text-sm font-medium text-[#0f2530] placeholder:text-slate-400 focus:border-solid focus:border-[#0a7396] focus:ring-2 focus:ring-[#0a7396]/20 outline-none"
                     />
                   </div>
                 </div>
@@ -6178,22 +6286,23 @@
 
     function scrollToPageTop() {
       lockedScrollY = 0;
+      const main = document.getElementById('app-content');
+      if (main) {
+        try {
+          main.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (_) {
+          main.scrollTop = 0;
+        }
+        requestAnimationFrame(() => {
+          try {
+            main.scrollTo({ top: 0, behavior: 'smooth' });
+          } catch (_) {
+            main.scrollTop = 0;
+          }
+        });
+      }
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
-      const main = document.querySelector('main');
-      if (main) main.scrollTop = 0;
-      try {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } catch (_) {
-        window.scrollTo(0, 0);
-      }
-      requestAnimationFrame(() => {
-        try {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        } catch (_) {
-          window.scrollTo(0, 0);
-        }
-      });
     }
 
     let lastGeneratedPdfKind = 'order'; // 'order' or 'budget'
@@ -6941,14 +7050,14 @@
 
     function selectBudgetClient(clientId) {
       const b = ensureBudgetState();
-      b.clientId = clientId;
-      if (clientId) {
+      const selectedId = String(clientId || '').trim();
+      b.clientId = selectedId;
+      if (selectedId) {
         b.customClientName = '';
-        const found = state.clients.find(c => c.id === clientId);
+        const found = (state.clients || []).find(c => String(c.id) === selectedId);
         if (found) {
-          if (found.whatsapp) {
-            b.clientPhone = found.whatsapp;
-          }
+          const clientPhone = String(found.whatsapp || found.phone || found.telefone || '').trim();
+          b.clientPhone = clientPhone;
           const clientMonthly = Number(found.monthlyValue != null ? found.monthlyValue : (found.value || 0));
           if (
             clientMonthly > 0 &&
@@ -6957,8 +7066,14 @@
           ) {
             b.serviceValue = formatBudgetUnitInput(clientMonthly);
           }
+        } else {
+          b.clientPhone = '';
         }
+      } else {
+        b.clientPhone = '';
       }
+      const phoneInput = document.getElementById('budget-client-phone');
+      if (phoneInput) phoneInput.value = b.clientPhone || '';
       saveState();
       renderCurrentView();
     }
@@ -6972,7 +7087,7 @@
       } else {
         b.serviceTitle = normalized;
         b.items = createBudgetItemsForSubject(normalized);
-        const foundClient = b.clientId ? state.clients.find(c => c.id === b.clientId) : null;
+        const foundClient = b.clientId ? (state.clients || []).find(c => String(c.id) === String(b.clientId)) : null;
         if (foundClient && (normalized === 'Mensalidade' || normalized === 'Reajuste') && !String(b.serviceValue || '').trim()) {
           const clientMonthly = Number(foundClient.monthlyValue != null ? foundClient.monthlyValue : (foundClient.value || 0));
           if (clientMonthly > 0) {
@@ -7179,7 +7294,7 @@
                 <select id="budget-client-select" onchange="selectBudgetClient(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
                   <option value="">Escolha um cliente</option>
                   ${sortedClients.map(c => `
-                    <option value="${c.id}" ${b.clientId === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>
+                    <option value="${escapeHTML(String(c.id))}" ${String(b.clientId || '') === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
                   `).join('')}
                 </select>
               </div>
@@ -8173,21 +8288,21 @@
 
               <!-- Scheduled Dispatch Time -->
               <div class="pt-2 border-t border-slate-100 space-y-2">
-                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
-                  <div class="flex items-center gap-2.5 min-w-0">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 overflow-hidden">
+                  <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                     <div class="w-9 h-9 rounded-xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
                       <i data-lucide="clock" class="w-4.5 h-4.5 stroke-[2.4]"></i>
                     </div>
-                    <div class="min-w-0">
-                      <label for="opt-reminder-time" class="block text-xs font-bold text-slate-800">Horário de disparo</label>
-                      <p class="text-[11px] text-slate-500 leading-snug">Para 3 dias antes, 1 dia antes e no dia do vencimento</p>
+                    <div class="min-w-0 flex-1">
+                      <label for="opt-reminder-time" class="block text-xs font-bold text-slate-800 leading-snug">Horário de disparo</label>
+                      <p class="text-[11px] text-slate-500 leading-snug break-words mt-0.5">Para 3 dias antes, 1 dia antes e no dia do vencimento</p>
                     </div>
                   </div>
                   <input type="time" id="opt-reminder-time" value="${escapeHTML(cfg.sendTime || '09:00')}"
                     oninput="updateReminderSendTime(this.value)" onchange="updateReminderSendTime(this.value)"
-                    class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 text-sm font-bold outline-none shrink-0" />
+                    class="w-full sm:w-[136px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 text-sm font-bold text-center outline-none shrink-0" />
                 </div>
-                <p class="text-[11px] text-slate-500 leading-snug">
+                <p class="text-[11px] text-slate-500 leading-snug break-words">
                   Envios manuais podem ser feitos a qualquer momento sem alterar o horário configurado.
                 </p>
               </div>
@@ -8196,17 +8311,17 @@
               <div class="pt-2 border-t border-slate-100 space-y-2">
                 <p class="text-xs font-bold text-slate-500 uppercase">Permissão de envio:</p>
                 ${renderReminderToggleRow('autoSendPermission', 'Enviar automaticamente sem perguntar', cfg.autoSendPermission !== false)}
-                <p class="text-[11px] text-slate-500 leading-snug">
+                <p class="text-[11px] text-slate-500 leading-snug break-words">
                   Quando ativado, o aplicativo dispara as mensagens agendadas automaticamente sem pedir confirmação.
                 </p>
               </div>
 
               <!-- Custom Message Template (Locked until clicking "Editar Informações") -->
               <div class="space-y-2.5 pt-2 border-t border-slate-100">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <label for="opt-reminder-template" class="text-xs font-bold text-slate-700 uppercase">Texto da Mensagem</label>
                   <button type="button" ${reminderTemplateEditMode ? '' : 'disabled'} onclick="resetReminderTemplate()"
-                    class="text-[11px] font-bold transition ${reminderTemplateEditMode
+                    class="text-[11px] font-bold transition shrink-0 ${reminderTemplateEditMode
                       ? 'text-aqua-600 hover:underline cursor-pointer'
                       : 'text-slate-400 cursor-not-allowed opacity-70'}">
                     Restaurar Padrão
@@ -9851,6 +9966,13 @@
               ${rows.map(u => {
                 const displayName = (u.nome || '').trim() || 'Não informado';
                 const initial = displayName.charAt(0).toUpperCase();
+                const loggedOutIcon = u.deslogado
+                  ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500/15 text-rose-500 shrink-0" title="Deslogado" aria-label="Deslogado"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>`
+                  : '';
+                const deviceCount = Number(u.dispositivos_conectados || 0);
+                const devicesBadge = deviceCount >= 2
+                  ? `<span class="admin-devices-count inline-flex items-center justify-center px-1.5 h-5 rounded-md text-[11px] font-extrabold tabular-nums leading-none shrink-0" aria-label="${deviceCount} dispositivos conectados">(${deviceCount})</span>`
+                  : '';
                 return `
                   <tr class="admin-table-row hover:bg-slate-50/80 transition-colors">
                     <td class="py-3.5 px-4">
@@ -9862,7 +9984,9 @@
                       </div>
                     </td>
                     <td class="py-3.5 px-4 text-xs sm:text-sm text-slate-600 break-all">${escapeHTML(u.email || '—')}</td>
-                    <td class="py-3.5 px-4 text-xs font-semibold text-[#0a7396] text-right whitespace-nowrap">${escapeHTML(formatAdminLoginDateTime(u.ultimo_login))}</td>
+                    <td class="py-3.5 px-4 text-xs font-semibold text-[#0a7396] text-right whitespace-nowrap">
+                      <span class="inline-flex items-center justify-end gap-1.5">${loggedOutIcon}${devicesBadge}<span>${escapeHTML(formatAdminLoginDateTime(u.ultimo_login))}</span></span>
+                    </td>
                   </tr>
                 `;
               }).join('')}
@@ -9876,6 +10000,13 @@
           ${rows.map(u => {
             const displayName = (u.nome || '').trim() || 'Não informado';
             const initial = displayName.charAt(0).toUpperCase();
+            const loggedOutIcon = u.deslogado
+              ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500/15 text-rose-500 shrink-0" title="Deslogado" aria-label="Deslogado"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>`
+              : '';
+            const deviceCount = Number(u.dispositivos_conectados || 0);
+            const devicesBadge = deviceCount >= 2
+              ? `<span class="admin-devices-count inline-flex items-center justify-center px-1.5 h-5 rounded-md text-[11px] font-extrabold tabular-nums leading-none shrink-0" aria-label="${deviceCount} dispositivos conectados">(${deviceCount})</span>`
+              : '';
             return `
               <div class="admin-table-row p-4 space-y-2">
                 <div class="flex items-center gap-2.5 min-w-0">
@@ -9889,7 +10020,7 @@
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
                   <span class="font-semibold text-slate-400 uppercase tracking-wide">Último acesso</span>
-                  <span class="font-bold text-[#0a7396] whitespace-nowrap">${escapeHTML(formatAdminLoginDateTime(u.ultimo_login))}</span>
+                  <span class="inline-flex items-center gap-1.5 font-bold text-[#0a7396] whitespace-nowrap">${loggedOutIcon}${devicesBadge}<span>${escapeHTML(formatAdminLoginDateTime(u.ultimo_login))}</span></span>
                 </div>
               </div>
             `;
@@ -9989,6 +10120,249 @@
         }
       }
     });
+
+    (function lockAppZoom() {
+      const preventGesture = (e) => e.preventDefault();
+      document.addEventListener('gesturestart', preventGesture, { passive: false });
+      document.addEventListener('gesturechange', preventGesture, { passive: false });
+      document.addEventListener('gestureend', preventGesture, { passive: false });
+
+      document.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+      }, { passive: false });
+
+      document.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+      }, { passive: false });
+
+      let lastTouchEnd = 0;
+      let lastTouchX = 0;
+      let lastTouchY = 0;
+      document.addEventListener('touchend', (e) => {
+        const target = e.target;
+        if (target && target.closest && target.closest('button, a, input, select, textarea, label, [role="button"]')) {
+          lastTouchEnd = 0;
+          return;
+        }
+        const now = Date.now();
+        const touch = e.changedTouches && e.changedTouches[0];
+        const x = touch ? touch.clientX : 0;
+        const y = touch ? touch.clientY : 0;
+        const movedFar = Math.hypot(x - lastTouchX, y - lastTouchY) > 40;
+        if (!movedFar && now - lastTouchEnd <= 320) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+        lastTouchX = x;
+        lastTouchY = y;
+      }, { passive: false });
+
+      document.addEventListener('dblclick', (e) => {
+        const target = e.target;
+        if (!target || !target.closest || !target.closest('input, textarea, select')) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      window.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) e.preventDefault();
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')) {
+          e.preventDefault();
+        }
+      });
+    })();
+
+    // =========================================================================
+    // OVERSCROLL LOCK + CUSTOM PULL-TO-REFRESH (ONLY AT #app-content scrollTop === 0)
+    // =========================================================================
+    (function setupOverscrollAndPullToRefresh() {
+      const THRESHOLD = 54;
+      const MAX_PULL = 82;
+      let startY = 0;
+      let startX = 0;
+      let pullDistance = 0;
+      let isTracking = false;
+      let isPulling = false;
+      let isRefreshing = false;
+
+      function getEls() {
+        return {
+          main: document.getElementById('app-content'),
+          indicator: document.getElementById('ptr-indicator'),
+          iconSvg: document.getElementById('ptr-icon-svg'),
+          label: document.getElementById('ptr-label'),
+        };
+      }
+
+      function resetIndicator() {
+        const { indicator, iconSvg, label } = getEls();
+        if (!indicator) return;
+        indicator.classList.remove('ptr-dragging', 'ptr-refreshing', 'ptr-visible');
+        indicator.style.height = '0px';
+        indicator.style.opacity = '0';
+        indicator.setAttribute('aria-hidden', 'true');
+        if (iconSvg) iconSvg.style.transform = '';
+        if (label) label.textContent = 'Puxe para atualizar';
+      }
+
+      function requestParentRefresh() {
+        return new Promise((resolve) => {
+          if (!window.parent || window.parent === window) {
+            resolve();
+            return;
+          }
+          const requestId = `ptr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            window.removeEventListener('message', onMsg);
+            resolve();
+          };
+          const onMsg = (event) => {
+            if (event.origin !== window.location.origin) return;
+            if (event.data && event.data.type === 'GM_PULL_REFRESH_RESPONSE' && event.data.requestId === requestId) {
+              done();
+            }
+          };
+          window.addEventListener('message', onMsg);
+          setTimeout(done, 2500);
+          window.parent.postMessage({ type: 'GM_PULL_REFRESH_REQUEST', requestId }, window.location.origin);
+        });
+      }
+
+      async function executeRefresh() {
+        const { indicator, iconSvg, label } = getEls();
+        if (!indicator || isRefreshing) return;
+        isRefreshing = true;
+        indicator.classList.remove('ptr-dragging');
+        indicator.classList.add('ptr-refreshing', 'ptr-visible');
+        indicator.style.height = '48px';
+        indicator.style.opacity = '1';
+        indicator.setAttribute('aria-hidden', 'false');
+        if (iconSvg) iconSvg.style.transform = '';
+        if (label) label.textContent = 'Atualizando...';
+
+        const minDelay = new Promise((r) => setTimeout(r, 550));
+        try {
+          checkDateRollover();
+          const tasks = [minDelay, requestParentRefresh()];
+          if (typeof refreshWhatsAppServerStatus === 'function') {
+            tasks.push(refreshWhatsAppServerStatus().catch(() => {}));
+          }
+          if (activeTab === 'admin' && appAuthState.isAdmin && typeof loadAdminUsuarios === 'function') {
+            tasks.push(Promise.resolve(loadAdminUsuarios()).catch(() => {}));
+          }
+          await Promise.all(tasks);
+          renderCurrentView();
+        } finally {
+          isRefreshing = false;
+          resetIndicator();
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        const header = document.querySelector('#app-shell > header');
+        const nav = document.querySelector('body > nav');
+        const main = document.getElementById('app-content');
+
+        // Prevent elastic bounce when dragging directly on fixed header or footer
+        [header, nav].forEach((bar) => {
+          if (!bar) return;
+          bar.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1) e.preventDefault();
+          }, { passive: false });
+        });
+
+        if (!main) return;
+
+        main.addEventListener('touchstart', (e) => {
+          if (isRefreshing || isBodyScrollLocked || e.touches.length !== 1) {
+            isTracking = false;
+            return;
+          }
+          const target = e.target;
+          if (target && target.closest && target.closest('input[type="range"], select, textarea')) {
+            isTracking = false;
+            return;
+          }
+          startY = e.touches[0].clientY;
+          startX = e.touches[0].clientX;
+          pullDistance = 0;
+          isPulling = false;
+          isTracking = true;
+        }, { passive: true });
+
+        main.addEventListener('touchmove', (e) => {
+          if (!isTracking || isRefreshing || isBodyScrollLocked || e.touches.length !== 1) return;
+          const currentY = e.touches[0].clientY;
+          const currentX = e.touches[0].clientX;
+          const deltaY = currentY - startY;
+          const deltaX = currentX - startX;
+
+          const atTop = main.scrollTop <= 0;
+          const atBottom = main.scrollHeight <= main.clientHeight + 1 ||
+            (main.scrollTop + main.clientHeight >= main.scrollHeight - 1);
+
+          // Ignore primarily horizontal gestures (e.g., scrolling wide tables)
+          if (!isPulling && Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 6) {
+            isTracking = false;
+            return;
+          }
+
+          // Block bottom elastic stretch (overscroll) when already at the bottom limit
+          if (deltaY < 0 && atBottom) {
+            e.preventDefault();
+            return;
+          }
+
+          // Pull-to-refresh ONLY when container is at absolute top (scrollTop === 0)
+          if (deltaY > 0 && atTop) {
+            e.preventDefault();
+            isPulling = true;
+            pullDistance = Math.min(MAX_PULL, deltaY * 0.45);
+            const { indicator, iconSvg, label } = getEls();
+            if (indicator) {
+              indicator.classList.add('ptr-dragging', 'ptr-visible');
+              indicator.style.height = `${pullDistance}px`;
+              indicator.style.opacity = `${Math.min(1, pullDistance / 36)}`;
+              indicator.setAttribute('aria-hidden', 'false');
+            }
+            if (iconSvg) {
+              const deg = Math.round((pullDistance / THRESHOLD) * 180);
+              iconSvg.style.transform = `rotate(${deg}deg)`;
+            }
+            if (label) {
+              label.textContent = pullDistance >= THRESHOLD ? 'Solte para atualizar' : 'Puxe para atualizar';
+            }
+          } else if (isPulling && deltaY <= 0) {
+            isPulling = false;
+            pullDistance = 0;
+            resetIndicator();
+          }
+        }, { passive: false });
+
+        const finishTouch = () => {
+          if (!isTracking) return;
+          isTracking = false;
+          if (!isPulling) return;
+          const finalPull = pullDistance;
+          isPulling = false;
+          pullDistance = 0;
+          if (finalPull >= THRESHOLD) {
+            void executeRefresh();
+          } else {
+            resetIndicator();
+          }
+        };
+
+        main.addEventListener('touchend', finishTouch, { passive: true });
+        main.addEventListener('touchcancel', finishTouch, { passive: true });
+      });
+    })();
 
     applyTheme(state.theme);
     window.addEventListener('DOMContentLoaded', () => {

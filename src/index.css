@@ -16,6 +16,12 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
+    touch-action: pan-y;
+    overscroll-behavior: none;
+    overscroll-behavior-x: none;
+    overscroll-behavior-y: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     background-color: #e2eff4;
     color: #0f2530;
     font-family: var(--font-sans);
@@ -24,8 +30,40 @@
   html.dark,
   html.dark body,
   html.dark #root {
-    background-color: #09131a;
+    background-color: #0d1c26;
+    background-image: linear-gradient(to bottom, #09131a 0%, #09131a 50%, #0d1c26 50%, #0d1c26 100%);
     color: #e2e8f0;
+  }
+
+  @media (display-mode: standalone) {
+    html,
+    body,
+    #root,
+    .app-viewport-shell {
+      height: 100vh;
+      height: 100lvh;
+      min-height: 100vh;
+      min-height: 100lvh;
+    }
+  }
+
+  html.is-standalone,
+  html.is-standalone body,
+  html.is-standalone #root,
+  html.is-standalone .app-viewport-shell {
+    height: 100vh;
+    height: 100lvh;
+    min-height: 100vh;
+    min-height: 100lvh;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
   }
 
   button,

@@ -7,6 +7,7 @@ import { isAdminEmail, requireAdmin, requireAuth, type AuthRequest } from './src
 import {
   getUsuarioDataByUid,
   listAllUsuarios,
+  markUsuarioLoggedOutByUid,
   saveUsuarioDataByUid,
   upsertUsuarioOnLogin,
 } from './src/db/usuarios.ts';
@@ -66,11 +67,18 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
-    const bodyNome = typeof req.body?.nome === 'string' ? req.body.nome.trim() : '';
-    const tokenNome = typeof req.user?.name === 'string' ? req.user.name.trim() : '';
-    const nome = (bodyNome || tokenNome).slice(0, 120);
+    const bodyNome = typeof req.body?.nome === 'string' ? req.body.nome.trim().slice(0, 120) : '';
+    const bodyDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    const tokenNome = typeof req.user?.name === 'string' ? req.user.name.trim().slice(0, 120) : '';
 
-    const usuario = await upsertUsuarioOnLogin({ uid, email, nome });
+    const usuario = await upsertUsuarioOnLogin({
+      uid,
+      email,
+      nome: bodyNome,
+      fallbackNome: tokenNome,
+      deviceId: bodyDeviceId,
+    });
     res.json({
       ok: true,
       usuario: {
@@ -86,6 +94,24 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
   } catch (error: unknown) {
     console.error('[api/auth/sync] failed:', error);
     const message = error instanceof Error ? error.message : 'Erro ao sincronizar usuário.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.post('/api/auth/logout', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+    const bodyDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    await markUsuarioLoggedOutByUid(uid, bodyDeviceId);
+    res.json({ ok: true });
+  } catch (error: unknown) {
+    console.error('[api/auth/logout] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao registrar saída.';
     res.status(500).json({ ok: false, error: message });
   }
 });
@@ -142,6 +168,8 @@ app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthReque
         ultimo_login: row.ultimoLogin instanceof Date
           ? row.ultimoLogin.toISOString()
           : String(row.ultimoLogin),
+        deslogado: Boolean(row.deslogado),
+        dispositivos_conectados: Number(row.dispositivosConectados ?? 0),
       })),
     });
   } catch (error: unknown) {
