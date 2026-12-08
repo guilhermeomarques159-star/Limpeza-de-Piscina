@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { isAdminEmail, requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
@@ -28,6 +29,31 @@ app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
     whatsappConfigured: isWhatsAppConfigured(),
+  });
+});
+
+function readPublishedBuildVersion(): string | null {
+  try {
+    const versionFile = path.resolve(__dirname, 'dist', 'build-version.json');
+    if (fs.existsSync(versionFile)) {
+      const parsed = JSON.parse(fs.readFileSync(versionFile, 'utf8')) as { version?: string };
+      if (typeof parsed?.version === 'string' && parsed.version.trim()) {
+        return parsed.version.trim();
+      }
+    }
+  } catch {
+    // Ignore read errors
+  }
+  return null;
+}
+
+const SERVER_BUILD_VERSION = process.env.NODE_ENV === 'production' ? readPublishedBuildVersion() : null;
+
+app.get('/api/version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    ok: true,
+    version: SERVER_BUILD_VERSION,
   });
 });
 
@@ -288,7 +314,7 @@ async function startServer() {
   app.use(
     express.static(path.resolve(__dirname, 'public'), {
       setHeaders: (res, filePath) => {
-        if (/(?:manifest\.json|service-worker\.js|apple-touch-icon|pwa-|favicon)/i.test(path.basename(filePath))) {
+        if (/(?:\.html$|manifest\.json|service-worker\.js|apple-touch-icon|pwa-|favicon)/i.test(path.basename(filePath))) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
       },
@@ -304,8 +330,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html') || path.basename(filePath) === 'build-version.json') {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

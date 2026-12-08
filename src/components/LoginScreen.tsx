@@ -4,9 +4,10 @@ interface LoginScreenProps {
   onSignIn: () => Promise<void>;
   isLoading: boolean;
   error: string | null;
+  notice?: string | null;
 }
 
-export function LoginScreen({ onSignIn, isLoading, error }: LoginScreenProps) {
+export function LoginScreen({ onSignIn, isLoading, error, notice }: LoginScreenProps) {
   return (
     <div className="min-h-[100dvh] w-full bg-[#e2eff4] dark:bg-[#09131a] flex items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors">
       <div className="w-full max-w-md bg-white dark:bg-[#0f1d26] rounded-[28px] border border-sky-200/80 dark:border-[#1e3a4c] shadow-xl p-6 sm:p-8 space-y-6">
@@ -29,6 +30,15 @@ export function LoginScreen({ onSignIn, isLoading, error }: LoginScreenProps) {
         </div>
 
         <div className="space-y-4">
+          {notice && !error && (
+            <div
+              role="status"
+              className="p-3.5 rounded-2xl bg-[#e6f4f9] dark:bg-[#113548]/60 border border-[#0a7396]/30 dark:border-[#1f5c7a] text-xs sm:text-sm font-medium text-[#0a4f68] dark:text-[#bae6fd] text-center"
+            >
+              {notice}
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

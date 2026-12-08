@@ -1,7 +1,7 @@
 {
   "id": "/",
   "name": "G.M Piscinas Pro",
-  "short_name": "GM Piscinas",
+  "short_name": "G.M Piscinas Pro",
   "description": "Gestão completa para piscineiros: clientes, roteiro semanal por bairro, lembretes no WhatsApp, orçamentos e pedidos em PDF.",
   "start_url": "/",
   "scope": "/",

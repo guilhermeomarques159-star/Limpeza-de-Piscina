@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gm-piscinas-pro-v3';
+const CACHE_NAME = 'gm-piscinas-pro-v6';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
@@ -37,13 +37,24 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept cross-origin requests or API routes
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  // Never intercept cross-origin requests, API routes, or Vite dev module URLs
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
-  // Network-first for HTML navigations so users always get fresh app builds
-  if (request.mode === 'navigate' || request.destination === 'document') {
+  // Network-first for HTML navigations and embedded app iframe so users always get fresh app builds
+  if (
+    request.mode === 'navigate' ||
+    request.destination === 'document' ||
+    request.destination === 'iframe' ||
+    url.pathname.endsWith('.html')
+  ) {
     event.respondWith(
       fetch(request)
         .then((response) => {

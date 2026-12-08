@@ -1,13 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { Download, Loader2, Monitor, Share, Smartphone, Tablet, X } from 'lucide-react';
+import { Loader2, Share, X } from 'lucide-react';
 import { auth, googleAuthProvider } from './lib/firebase.ts';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { usePwaInstall } from './hooks/usePwaInstall.ts';
 
 const APP_PATH = '/assets/aistudio/piscinapro_gest_o_para_piscineiros_b1a8ddcf.html';
+const AUTH_VERSION_KEY = 'gm_auth_build_version';
+const UPDATED_REAUTH_FLAG = 'gm_updated_reauth';
+const RELOAD_FOR_VERSION_KEY = 'gm_reload_for_version';
+const CURRENT_BUILD_VERSION = __APP_BUILD_VERSION__;
+const UPDATE_NOTICE_TEXT =
+  'O aplicativo foi atualizado. Entre novamente com suas credenciais para continuar.';
 
-type ViewMode = 'full' | 'tablet' | 'mobile';
+function getSavedAuthVersion(): string | null {
+  try {
+    return localStorage.getItem(AUTH_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setSavedAuthVersion(version: string | null): void {
+  try {
+    if (version) {
+      localStorage.setItem(AUTH_VERSION_KEY, version);
+    } else {
+      localStorage.removeItem(AUTH_VERSION_KEY);
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 interface SyncedUser {
   id?: number;
@@ -18,15 +42,26 @@ interface SyncedUser {
 }
 
 export default function App() {
-  const [viewMode, setViewMode] = useState<ViewMode>('full');
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [syncedUser, setSyncedUser] = useState<SyncedUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(() => {
+    try {
+      if (sessionStorage.getItem(UPDATED_REAUTH_FLAG) === '1') {
+        sessionStorage.removeItem(UPDATED_REAUTH_FLAG);
+        return UPDATE_NOTICE_TEXT;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  });
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastSyncedUidRef = useRef<string | null>(null);
+  const isSigningInRef = useRef(false);
 
   const applyShellTheme = useCallback((overrideMode?: string) => {
     let mode = overrideMode;
@@ -45,6 +80,10 @@ export default function App() {
     const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
     const isDark = resolved === 'dark' || (resolved === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', isDark);
+    const metaTheme = document.getElementById('shell-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#0d1c26' : '#e2eff4');
+    }
   }, []);
 
   useEffect(() => {
@@ -120,13 +159,36 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
+      if (isSigningInRef.current) {
+        return;
+      }
+
       if (!user) {
+        setFirebaseUser(null);
         lastSyncedUidRef.current = null;
         setSyncedUser(null);
         setAuthChecking(false);
         return;
       }
+
+      const savedVersion = getSavedAuthVersion();
+      if (savedVersion !== CURRENT_BUILD_VERSION) {
+        setSavedAuthVersion(null);
+        lastSyncedUidRef.current = null;
+        setFirebaseUser(null);
+        setSyncedUser(null);
+        setAuthNotice(UPDATE_NOTICE_TEXT);
+        try {
+          await signOut(auth);
+        } catch (err) {
+          console.error('Auto sign-out on update failed:', err);
+        } finally {
+          setAuthChecking(false);
+        }
+        return;
+      }
+
+      setFirebaseUser(user);
 
       if (lastSyncedUidRef.current === user.uid && syncedUser) {
         setAuthChecking(false);
@@ -159,6 +221,47 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncUserWithServer]);
 
+  // In published builds, detect newly deployed versions when returning to an open tab/PWA
+  useEffect(() => {
+    if (!CURRENT_BUILD_VERSION.startsWith('prod-')) return;
+
+    let checking = false;
+    const checkServerVersion = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const resp = await fetch('/api/version', { cache: 'no-store' });
+        if (!resp.ok) return;
+        const data = (await resp.json().catch(() => ({}))) as { version?: string | null };
+        const latest = typeof data?.version === 'string' ? data.version.trim() : '';
+        if (!latest || latest === CURRENT_BUILD_VERSION) return;
+
+        const alreadyReloadedFor = sessionStorage.getItem(RELOAD_FOR_VERSION_KEY);
+        if (alreadyReloadedFor === latest) return;
+
+        sessionStorage.setItem(RELOAD_FOR_VERSION_KEY, latest);
+        sessionStorage.setItem(UPDATED_REAUTH_FLAG, '1');
+        setSavedAuthVersion(null);
+        await signOut(auth).catch(() => undefined);
+        window.location.reload();
+      } catch {
+        // Ignore offline/network errors
+      } finally {
+        checking = false;
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkServerVersion();
+      }
+    };
+
+    void checkServerVersion();
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
   useEffect(() => {
     postAuthStateToIframe(syncedUser);
   }, [syncedUser, postAuthStateToIframe]);
@@ -181,10 +284,12 @@ export default function App() {
 
       if (payload.type === 'GM_AUTH_LOGOUT') {
         try {
+          setSavedAuthVersion(null);
           await signOut(auth);
           setSyncedUser(null);
           lastSyncedUidRef.current = null;
           setAuthError(null);
+          setAuthNotice(null);
         } catch (err) {
           console.error('Logout error:', err);
         }
@@ -269,13 +374,29 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setAuthBusy(true);
+    isSigningInRef.current = true;
     try {
       const credential = await signInWithPopup(auth, googleAuthProvider);
       if (credential.user) {
-        const synced = await syncUserWithServer(credential.user);
-        lastSyncedUidRef.current = credential.user.uid;
-        setFirebaseUser(credential.user);
-        setSyncedUser(synced);
+        setSavedAuthVersion(CURRENT_BUILD_VERSION);
+        setAuthNotice(null);
+        try {
+          const synced = await syncUserWithServer(credential.user);
+          lastSyncedUidRef.current = credential.user.uid;
+          setFirebaseUser(credential.user);
+          setSyncedUser(synced);
+        } catch (syncErr: unknown) {
+          const message =
+            syncErr instanceof Error ? syncErr.message : 'Não foi possível registrar seu acesso.';
+          setFirebaseUser(credential.user);
+          setSyncedUser({
+            nome: (credential.user.displayName || '').trim(),
+            email: (credential.user.email || '').trim().toLowerCase(),
+            ultimo_login: new Date().toISOString(),
+            isAdmin: false,
+          });
+          setAuthError(message);
+        }
       }
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
@@ -289,16 +410,10 @@ export default function App() {
         );
       }
     } finally {
+      isSigningInRef.current = false;
       setAuthBusy(false);
     }
   };
-
-  const iframeClass =
-    viewMode === 'mobile'
-      ? 'w-full h-full border-0 lg:w-[412px] lg:max-h-[892px] lg:h-full lg:rounded-[38px] lg:border lg:border-white/15 lg:shadow-2xl bg-[#e2eff4]'
-      : viewMode === 'tablet'
-        ? 'w-full h-full border-0 lg:w-[820px] lg:max-h-[1080px] lg:h-full lg:rounded-[28px] lg:border lg:border-white/15 lg:shadow-2xl bg-[#e2eff4]'
-        : 'w-full h-full border-0 bg-[#e2eff4]';
 
   const installGuideModal = showIosGuide ? (
     <div
@@ -409,89 +524,20 @@ export default function App() {
         onSignIn={handleGoogleSignIn}
         isLoading={authBusy}
         error={authError}
+        notice={authNotice}
       />
     );
   }
 
   return (
-    <div className="w-full h-[100dvh] bg-[#e2eff4] dark:bg-[#09131a] flex flex-col overflow-hidden">
-      {/* On large desktop screens only, show a minimal presentation toggle (hidden on phones & tablets for 100% native full-screen) */}
-      <header className="hidden lg:flex h-12 px-5 items-center justify-between bg-[#0e1922] text-slate-100 border-b border-white/10 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/favicon-32x32.png"
-            alt="G.M Piscinas Pro"
-            className="w-6 h-6 rounded-md object-cover bg-white shrink-0"
-          />
-          <span className="font-semibold text-sm tracking-tight truncate">G.M Piscinas Pro</span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {!isStandalone && (
-            <button
-              type="button"
-              onClick={triggerInstall}
-              className="px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border bg-[#0a7396] hover:bg-[#085d7a] border-[#075975] text-white dark:bg-[#113548] dark:hover:bg-[#16445c] dark:border-[#1f5c7a] dark:text-[#e0f2fe] transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-white dark:text-[#38bdf8]" />
-              <span>Instalar</span>
-            </button>
-          )}
-
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-white/5 border border-white/10">
-            <button
-              type="button"
-              onClick={() => setViewMode('full')}
-              className={`px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                viewMode === 'full'
-                  ? 'bg-sky-500 text-[#05131c] font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Monitor className="w-3.5 h-3.5" />
-              <span>Tela cheia</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('tablet')}
-              className={`px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                viewMode === 'tablet'
-                  ? 'bg-sky-500 text-[#05131c] font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Tablet className="w-3.5 h-3.5" />
-              <span>Tablet</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('mobile')}
-              className={`px-3 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                viewMode === 'mobile'
-                  ? 'bg-sky-500 text-[#05131c] font-semibold'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>Celular</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main
-        className={`flex-1 min-h-0 w-full flex items-center justify-center ${
-          viewMode !== 'full' ? 'lg:bg-[#09131a] lg:p-5' : ''
-        }`}
-      >
-        <iframe
-          ref={iframeRef}
-          title="G.M Piscinas Pro"
-          src={APP_PATH}
-          className={iframeClass}
-          onLoad={() => postAuthStateToIframe(syncedUser)}
-        />
-      </main>
+    <div className="fixed inset-0 w-full h-full bg-[#e2eff4] dark:bg-[#09131a] overflow-hidden">
+      <iframe
+        ref={iframeRef}
+        title="G.M Piscinas Pro"
+        src={APP_PATH}
+        className="block w-full h-full border-0 bg-[#e2eff4] dark:bg-[#09131a]"
+        onLoad={() => postAuthStateToIframe(syncedUser)}
+      />
 
       {installGuideModal}
     </div>

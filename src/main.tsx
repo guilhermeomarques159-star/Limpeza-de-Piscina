@@ -4,9 +4,14 @@ import './index.css';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js', { scope: '/' }).catch((err) => {
-      console.warn('Service worker registration skipped:', err);
-    });
+    navigator.serviceWorker
+      .register('/service-worker.js', { scope: '/' })
+      .then((registration) => {
+        registration.update().catch(() => undefined);
+      })
+      .catch((err) => {
+        console.warn('Service worker registration skipped:', err);
+      });
   });
 }
 
