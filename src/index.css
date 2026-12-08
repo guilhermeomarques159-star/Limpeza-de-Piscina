@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
@@ -11,9 +12,16 @@
   body,
   #root {
     min-height: 100%;
-    background-color: #0b0d10;
-    color: #f3f5f8;
+    background-color: #e2eff4;
+    color: #0f2530;
     font-family: var(--font-sans);
+  }
+
+  html.dark,
+  html.dark body,
+  html.dark #root {
+    background-color: #09131a;
+    color: #e2e8f0;
   }
 
   button,

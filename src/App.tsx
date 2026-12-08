@@ -25,9 +25,42 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const pendingCustomNameRef = useRef<string>('');
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastSyncedUidRef = useRef<string | null>(null);
+
+  const applyShellTheme = useCallback((overrideMode?: string) => {
+    let mode = overrideMode;
+    if (!mode) {
+      try {
+        const raw = localStorage.getItem('piscinapro_db_v2');
+        if (raw) {
+          const parsed = JSON.parse(raw) as { theme?: string };
+          mode = parsed?.theme;
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+    }
+    const resolved = mode || 'system';
+    const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    const isDark = resolved === 'dark' || (resolved === 'system' && prefersDark);
+    document.documentElement.classList.toggle('dark', isDark);
+  }, []);
+
+  useEffect(() => {
+    applyShellTheme();
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const handleMedia = () => applyShellTheme();
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'piscinapro_db_v2') applyShellTheme();
+    };
+    media?.addEventListener?.('change', handleMedia);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      media?.removeEventListener?.('change', handleMedia);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [applyShellTheme]);
 
   const {
     isStandalone,
@@ -58,9 +91,9 @@ export default function App() {
     [canPrompt, isIos, isStandalone]
   );
 
-  const syncUserWithServer = useCallback(async (user: User, customName?: string): Promise<SyncedUser> => {
+  const syncUserWithServer = useCallback(async (user: User): Promise<SyncedUser> => {
     const idToken = await user.getIdToken();
-    const nomeToSend = (customName ?? pendingCustomNameRef.current ?? '').trim() || user.displayName || '';
+    const nomeToSend = (user.displayName || '').trim();
 
     const response = await fetch('/api/auth/sync', {
       method: 'POST',
@@ -75,8 +108,6 @@ export default function App() {
     if (!response.ok || !data?.ok || !data?.usuario) {
       throw new Error(data?.error || 'Não foi possível registrar seu acesso. Tente novamente.');
     }
-
-    pendingCustomNameRef.current = '';
 
     return {
       id: data.usuario.id,
@@ -112,7 +143,7 @@ export default function App() {
           err instanceof Error ? err.message : 'Não foi possível registrar seu acesso.';
         // Keep app usable even if sync momentarily failed, with non-admin fallback until verified
         setSyncedUser({
-          nome: (pendingCustomNameRef.current || user.displayName || '').trim(),
+          nome: (user.displayName || '').trim(),
           email: (user.email || '').trim().toLowerCase(),
           ultimo_login: new Date().toISOString(),
           isAdmin: false,
@@ -140,6 +171,11 @@ export default function App() {
 
       if (payload.type === 'GM_IFRAME_READY') {
         postAuthStateToIframe(syncedUser);
+        return;
+      }
+
+      if (payload.type === 'GM_THEME_CHANGE' && typeof payload.theme === 'string') {
+        applyShellTheme(payload.theme);
         return;
       }
 
@@ -228,22 +264,20 @@ export default function App() {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [firebaseUser, postAuthStateToIframe, syncedUser, triggerInstall]);
+  }, [applyShellTheme, firebaseUser, postAuthStateToIframe, syncedUser, triggerInstall]);
 
-  const handleGoogleSignIn = async (customName: string) => {
+  const handleGoogleSignIn = async () => {
     setAuthError(null);
     setAuthBusy(true);
-    pendingCustomNameRef.current = customName;
     try {
       const credential = await signInWithPopup(auth, googleAuthProvider);
       if (credential.user) {
-        const synced = await syncUserWithServer(credential.user, customName);
+        const synced = await syncUserWithServer(credential.user);
         lastSyncedUidRef.current = credential.user.uid;
         setFirebaseUser(credential.user);
         setSyncedUser(synced);
       }
     } catch (err: unknown) {
-      pendingCustomNameRef.current = '';
       const code = (err as { code?: string })?.code || '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError('Login cancelado. Toque novamente para entrar.');
@@ -350,7 +384,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setShowIosGuide(false)}
-          className="w-full py-2.5 px-4 rounded-xl bg-[#0a7396] hover:bg-[#085d7a] text-white font-bold text-sm transition cursor-pointer"
+          className="w-full py-2.5 px-4 rounded-xl border bg-[#0a7396] hover:bg-[#085d7a] border-[#075975] text-white dark:bg-[#113548] dark:hover:bg-[#16445c] dark:border-[#1f5c7a] dark:text-[#e0f2fe] font-bold text-sm transition cursor-pointer"
         >
           Entendi
         </button>
@@ -371,17 +405,11 @@ export default function App() {
 
   if (!firebaseUser) {
     return (
-      <>
-        <LoginScreen
-          onSignIn={handleGoogleSignIn}
-          isLoading={authBusy}
-          error={authError}
-          canInstall={canPrompt}
-          isStandalone={isStandalone}
-          onInstallClick={triggerInstall}
-        />
-        {installGuideModal}
-      </>
+      <LoginScreen
+        onSignIn={handleGoogleSignIn}
+        isLoading={authBusy}
+        error={authError}
+      />
     );
   }
 
@@ -403,9 +431,9 @@ export default function App() {
             <button
               type="button"
               onClick={triggerInstall}
-              className="px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 bg-[#0a7396] hover:bg-[#085d7a] text-white transition-colors cursor-pointer"
+              className="px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border bg-[#0a7396] hover:bg-[#085d7a] border-[#075975] text-white dark:bg-[#113548] dark:hover:bg-[#16445c] dark:border-[#1f5c7a] dark:text-[#e0f2fe] transition-colors cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 text-white dark:text-[#38bdf8]" />
               <span>Instalar</span>
             </button>
           )}

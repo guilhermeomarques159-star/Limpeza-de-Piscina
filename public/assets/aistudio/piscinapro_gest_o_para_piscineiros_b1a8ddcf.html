@@ -160,7 +160,13 @@
       }
     }
     /* Global responsive safeguards across all viewports (320px phones to wide desktops) */
-    #app-content,
+    #app-content {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      margin-left: auto;
+      margin-right: auto;
+    }
     .tab-content {
       width: 100%;
       max-width: 100%;
@@ -179,22 +185,178 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      min-height: 42px;
+      min-height: 44px;
     }
     .tab-content button {
       min-width: 0;
     }
+    /* Bottom navigation bar responsive scaling (Phones, Tablets & Desktops) */
+    #bottom-nav-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      align-items: stretch;
+      height: 60px;
+      gap: 3px;
+      padding: 4px 6px;
+      box-sizing: border-box;
+    }
     #bottom-nav-grid.has-admin {
       grid-template-columns: repeat(7, minmax(0, 1fr));
     }
+    #bottom-nav-grid .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px 2px;
+      min-width: 0;
+      border-radius: 0.85rem !important;
+    }
+    #bottom-nav-grid .nav-btn.hidden {
+      display: none !important;
+    }
+    #bottom-nav-grid .nav-btn .nav-label {
+      font-size: 9.5px;
+      line-height: 1.05;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+      display: block;
+      text-align: center;
+    }
+    #bottom-nav-grid.has-admin .nav-btn .nav-label {
+      font-size: 9px;
+      letter-spacing: -0.02em;
+    }
     @media (max-width: 380px) {
-      #bottom-nav-grid.has-admin .nav-btn span:last-child {
-        font-size: 8px;
-        letter-spacing: -0.02em;
+      #app-shell > header,
+      #app-content {
+        padding-left: calc(env(safe-area-inset-left, 0px) + 12px);
+        padding-right: calc(env(safe-area-inset-right, 0px) + 12px);
+      }
+      #bottom-nav-grid {
+        height: 58px;
+        gap: 2px;
+        padding: 3px 4px;
+      }
+      #bottom-nav-grid .nav-btn .nav-label {
+        font-size: 8.5px;
+      }
+      #bottom-nav-grid.has-admin .nav-btn .nav-label {
+        font-size: 7.8px;
+        letter-spacing: -0.03em;
       }
       #bottom-nav-grid.has-admin .nav-btn svg {
         width: 17px;
         height: 17px;
+      }
+    }
+    /* Small tablets & large phones landscape (640px – 767px) */
+    @media (min-width: 640px) {
+      body {
+        padding-bottom: calc(102px + max(env(safe-area-inset-bottom, 0px), 12px) + 14px);
+      }
+      #bottom-nav-grid {
+        height: 68px;
+        gap: 6px;
+        padding: 5px 16px;
+      }
+      #bottom-nav-grid .nav-btn {
+        gap: 5px;
+        padding: 6px 6px;
+        border-radius: 0.95rem !important;
+      }
+      #bottom-nav-grid .nav-btn .nav-icon-wrap {
+        width: 24px;
+        height: 24px;
+      }
+      #bottom-nav-grid .nav-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+      #bottom-nav-grid .nav-btn .nav-label,
+      #bottom-nav-grid.has-admin .nav-btn .nav-label {
+        font-size: 11.5px;
+        letter-spacing: -0.01em;
+        overflow: visible;
+        text-overflow: clip;
+      }
+    }
+    /* Tablets portrait & mid-size tablets (768px – 1023px): stacked icon + label so NO text ever truncates */
+    @media (min-width: 768px) {
+      #app-shell > header,
+      #app-content {
+        padding-left: calc(env(safe-area-inset-left, 0px) + 32px);
+        padding-right: calc(env(safe-area-inset-right, 0px) + 32px);
+      }
+      body {
+        padding-bottom: calc(108px + max(env(safe-area-inset-bottom, 0px), 10px) + 16px);
+      }
+      body > nav {
+        padding-top: 8px;
+        padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 10px);
+      }
+      #bottom-nav-grid {
+        height: 74px;
+        gap: 10px;
+        padding: 4px 32px;
+      }
+      #bottom-nav-grid .nav-btn {
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px 8px;
+        border-radius: 1rem !important;
+      }
+      #bottom-nav-grid .nav-btn .nav-icon-wrap {
+        width: 24px;
+        height: 24px;
+      }
+      #bottom-nav-grid .nav-btn svg {
+        width: 23px;
+        height: 23px;
+      }
+      #bottom-nav-grid .nav-btn .nav-label,
+      #bottom-nav-grid.has-admin .nav-btn .nav-label {
+        font-size: 12px;
+        letter-spacing: 0;
+      }
+      /* Larger comfortable touch buttons inside pages on tablet/desktop */
+      .tab-content .btn-client-cta {
+        min-height: 44px;
+      }
+    }
+    /* Large tablets landscape & Desktop (1024px+): horizontal icon + label with generous room */
+    @media (min-width: 1024px) {
+      body {
+        padding-bottom: calc(96px + max(env(safe-area-inset-bottom, 0px), 10px) + 14px);
+      }
+      #bottom-nav-grid {
+        height: 60px;
+        gap: 10px;
+        padding: 4px 32px;
+      }
+      #bottom-nav-grid .nav-btn {
+        flex-direction: row;
+        gap: 8px;
+        padding: 0 12px;
+        border-radius: 0.95rem !important;
+      }
+      #bottom-nav-grid .nav-btn .nav-icon-wrap {
+        width: 21px;
+        height: 21px;
+      }
+      #bottom-nav-grid .nav-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+      #bottom-nav-grid .nav-btn .nav-label {
+        font-size: 13px;
+      }
+      #bottom-nav-grid.has-admin .nav-btn .nav-label {
+        font-size: 12px;
       }
     }
     .admin-table-wrap {
@@ -212,27 +374,6 @@
     }
     html.dark .admin-table-row:hover {
       background-color: #10232f !important;
-    }
-    @media (min-width: 768px) {
-      #app-shell > header,
-      #app-content {
-        padding-left: calc(env(safe-area-inset-left, 0px) + 32px);
-        padding-right: calc(env(safe-area-inset-right, 0px) + 32px);
-      }
-      body > nav {
-        padding-top: 8px;
-        padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 8px);
-      }
-    }
-    @media (max-width: 360px) {
-      #app-shell > header,
-      #app-content {
-        padding-left: calc(env(safe-area-inset-left, 0px) + 12px);
-        padding-right: calc(env(safe-area-inset-right, 0px) + 12px);
-      }
-      body > nav .nav-btn span {
-        font-size: 9.5px;
-      }
     }
     html, body, #app-shell {
       max-width: 100%;
@@ -1192,7 +1333,7 @@
 
     <!-- Top Brand Header (Full-width edge-to-edge with safe-area top support) -->
     <header class="w-full bg-[#f4f7f8]/95 backdrop-blur-md pb-3 sticky top-0 z-30">
-      <div class="w-full max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+      <div class="w-full max-w-5xl xl:max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
         <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div id="header-logo-container" class="company-logo-slot w-10 h-10 sm:w-11 sm:h-11 rounded-2xl brand-avatar-frame shrink-0">
             <svg viewBox="0 0 40 40" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="G.M Piscinas Pro">
@@ -1270,27 +1411,27 @@
     </header>
 
     <!-- Main Dynamic View Area -->
-    <main id="app-content" class="w-full max-w-5xl mx-auto flex-1 pt-4 md:pt-6 pb-10 space-y-5">
+    <main id="app-content" class="w-full max-w-5xl xl:max-w-6xl mx-auto flex-1 pt-4 md:pt-6 pb-10 space-y-5">
       <!-- Views will be injected here via JS -->
     </main>
 
   </div>
 
-  <!-- Fixed Bottom Navigation Bar (Raised above iOS Home Indicator, uniform button height on all devices) -->
+  <!-- Fixed Bottom Navigation Bar (Raised above iOS Home Indicator, responsive for phones, tablets & desktops) -->
   <nav class="fixed bottom-0 left-0 right-0 w-full bg-white border-t border-slate-200 shadow-nav z-40">
-    <div id="bottom-nav-grid" class="w-full max-w-5xl mx-auto grid grid-cols-6 items-stretch h-[58px] sm:h-[60px] md:h-[56px] px-1 sm:px-3 md:px-6 py-1 gap-0.5 sm:gap-1.5 md:gap-2">
-      <button type="button" onclick="switchTab('inicial')" id="nav-inicial" class="nav-btn active-nav h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#0a7396] px-0.5 sm:px-2">
+    <div id="bottom-nav-grid" class="w-full max-w-5xl xl:max-w-6xl mx-auto">
+      <button type="button" onclick="switchTab('inicial')" id="nav-inicial" class="nav-btn active-nav h-full w-full min-w-0 transition-all text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[2]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-5.5h-5v5.5h-4A1.5 1.5 0 0 1 4 19v-8.5Z" />
           </svg>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-bold tracking-tight leading-none whitespace-nowrap truncate max-w-full">Inicial</span>
+        <span class="nav-label font-bold">Inicial</span>
       </button>
 
-      <button type="button" onclick="switchTab('clientes')" id="nav-clientes" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('clientes')" id="nav-clientes" class="nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="9.5" cy="8" r="3.2" />
             <path d="M3.5 19.5c0-3 2.7-5 6-5s6 2 6 5" />
             <circle cx="16.5" cy="9" r="2.2" />
@@ -1298,36 +1439,36 @@
           </svg>
           <span id="nav-badge-overdue" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Clientes</span>
+        <span class="nav-label font-medium">Clientes</span>
       </button>
 
-      <button type="button" onclick="switchTab('roteiro')" id="nav-roteiro" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('roteiro')" id="nav-roteiro" class="nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="6.5" cy="18" r="2.2" />
             <circle cx="17.5" cy="6" r="2.2" />
             <path d="M8.7 18h4.8a3 3 0 0 0 0-6h-3a3 3 0 0 1 0-6h4.8" />
           </svg>
           <span id="nav-badge-route-pending" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-amber-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Roteiro</span>
+        <span class="nav-label font-medium">Roteiro</span>
       </button>
 
-      <button type="button" onclick="switchTab('produtos')" id="nav-produtos" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('produtos')" id="nav-produtos" class="nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3.5L20 7.8v8.4L12 20.5L4 16.2V7.8L12 3.5Z" />
             <path d="M4 7.8l8 4.4 8-4.4" />
             <path d="M12 12.2v8.3" />
           </svg>
           <span id="nav-badge-cart" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Produtos</span>
+        <span class="nav-label font-medium">Produtos</span>
       </button>
 
-      <button type="button" onclick="switchTab('orcamentos')" id="nav-orcamentos" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('orcamentos')" id="nav-orcamentos" class="nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8L14.5 3.5Z" />
             <path d="M14.5 3.5V8H19" />
             <line x1="8.5" y1="12.5" x2="15.5" y2="12.5" />
@@ -1335,12 +1476,12 @@
           </svg>
           <span id="nav-badge-budget" class="hidden absolute -top-1 -right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Orçamentos</span>
+        <span class="nav-label font-medium">Orçamentos</span>
       </button>
 
-      <button type="button" onclick="switchTab('opcoes')" id="nav-opcoes" class="nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('opcoes')" id="nav-opcoes" class="nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <line x1="5" y1="7" x2="19" y2="7" />
             <circle cx="9" cy="7" r="1.8" fill="currentColor" stroke="none" />
             <line x1="5" y1="12" x2="19" y2="12" />
@@ -1349,17 +1490,17 @@
             <circle cx="10.5" cy="17" r="1.8" fill="currentColor" stroke="none" />
           </svg>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Opções</span>
+        <span class="nav-label font-medium">Opções</span>
       </button>
 
-      <button type="button" onclick="switchTab('admin')" id="nav-admin" aria-label="Painel Admin" title="Painel Admin" class="hidden nav-btn h-full w-full min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-1.5 rounded-xl transition-all text-[#5c717d] hover:text-[#0a7396] px-0.5 sm:px-2">
+      <button type="button" onclick="switchTab('admin')" id="nav-admin" aria-label="Painel Admin" title="Painel Admin" class="hidden nav-btn h-full w-full min-w-0 transition-all text-[#5c717d] hover:text-[#0a7396]">
         <div class="nav-icon-wrap relative w-5 h-5 flex items-center justify-center shrink-0">
-          <svg class="w-[19px] h-[19px] sm:w-[20px] sm:h-[20px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="w-[19px] h-[19px] stroke-[1.7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6l7-3Z" />
             <path d="M9.5 12l1.8 1.8 3.4-3.6" />
           </svg>
         </div>
-        <span class="text-[9px] sm:text-[11px] md:text-xs font-medium tracking-tight leading-none whitespace-nowrap truncate max-w-full">Admin</span>
+        <span class="nav-label font-medium">Admin</span>
       </button>
     </div>
   </nav>
@@ -1591,6 +1732,9 @@
       document.querySelectorAll('meta[name="theme-color"][media]').forEach(m => {
         m.setAttribute('content', headerColor);
       });
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'GM_THEME_CHANGE', theme: mode }, window.location.origin);
+      }
     }
 
     function setAppTheme(mode) {
@@ -8101,13 +8245,13 @@
             `
           })}
 
-          <!-- Section 2.5: NOVIDADES E DEMONSTRAÇÃO -->
+          <!-- Section 2.5: NOVIDADES E INSTALAÇÃO DO APLICATIVO -->
           ${renderOptionsCollapsibleCard({
             key: 'releaseNotes',
             icon: 'sparkles',
             iconWrapClass: 'bg-[#084b63] text-[#38bdf8]',
-            title: 'Novidades do Aplicativo',
-            subtitle: 'Toque para rever a demonstração das novidades',
+            title: 'Novidades e Instalação do Aplicativo',
+            subtitle: 'Demonstração das novidades e instalação no celular',
             bodyHtml: `
               <p class="text-xs text-slate-500 leading-relaxed">
                 Reveja a apresentação inicial com todas as páginas e recursos recentes do aplicativo:
@@ -8133,14 +8277,36 @@
                 }).join('')}
               </div>
               <button type="button" onclick="reopenReleaseNotesModal(0)"
-                class="w-full py-3 px-4 rounded-xl bg-aqua-600 hover:bg-aqua-700 text-white font-bold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-2">
-                <i data-lucide="sparkles" class="w-4 h-4 stroke-[2.3]"></i>
+                class="btn-client-cta w-full py-3 px-4 rounded-xl border font-bold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-2">
+                <i data-lucide="sparkles" class="w-4 h-4 stroke-[2.3] shrink-0"></i>
                 <span>Ver Demonstração Completa</span>
               </button>
+
+              <!-- Instalar Aplicativo (PWA) dentro de Novidades e Instalação -->
+              <div class="pt-3.5 border-t border-slate-200/70 space-y-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs shrink-0">
+                    <i data-lucide="download" class="w-4 h-4 stroke-[2.3]"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h4 class="font-display font-bold text-sm text-[#0f2530]">Instalar Aplicativo</h4>
+                    <p class="text-xs text-slate-500">
+                      ${appPwaState.isStandalone ? 'Aplicativo já instalado neste dispositivo.' : 'Adicione à tela inicial do Android ou iOS.'}
+                    </p>
+                  </div>
+                </div>
+                ${!appPwaState.isStandalone ? `
+                  <button type="button" onclick="requestParentPwaInstall()"
+                    class="btn-client-cta w-full py-3 px-4 rounded-xl border font-bold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <i data-lucide="smartphone" class="w-4 h-4 stroke-[2.3] shrink-0"></i>
+                    <span>${appPwaState.canPrompt ? 'Instalar agora' : 'Ver como instalar'}</span>
+                  </button>
+                ` : ''}
+              </div>
             `
           })}
 
-          <!-- Conta Conectada & Acesso -->
+          <!-- Conta Conectada & Acesso (diretamente acima de Desenvolvedor) -->
           ${appAuthState.user ? `
             <section class="bg-white rounded-[26px] p-4 sm:p-5 border border-slate-200/70 shadow-card space-y-3.5">
               <div class="flex flex-wrap items-center justify-between gap-3">
@@ -8154,38 +8320,18 @@
                   </div>
                 </div>
                 <button type="button" onclick="requestParentLogout()"
-                  class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-700 border border-slate-200/80 text-xs font-bold transition inline-flex items-center justify-center gap-1.5 shrink-0">
-                  <i data-lucide="log-out" class="w-3.5 h-3.5 stroke-[2.4]"></i>
+                  class="btn-client-cta px-3.5 py-2 rounded-xl border text-xs font-bold transition active:scale-[0.98] inline-flex items-center justify-center gap-1.5 shrink-0">
+                  <i data-lucide="log-out" class="w-3.5 h-3.5 stroke-[2.4] shrink-0"></i>
                   <span>Sair</span>
                 </button>
               </div>
               ${appAuthState.isAdmin ? `
                 <button type="button" onclick="switchTab('admin')"
-                  class="w-full py-3 px-4 rounded-xl bg-aqua-600 hover:bg-aqua-700 text-white font-bold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-2">
+                  class="btn-client-cta w-full py-3 px-4 rounded-xl border font-bold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition flex items-center justify-center gap-2">
                   <i data-lucide="shield-check" class="w-4 h-4 stroke-[2.3] shrink-0"></i>
                   <span>Abrir Painel Admin</span>
                 </button>
               ` : ''}
-            </section>
-          ` : ''}
-
-          <!-- Instalar Aplicativo (PWA) -->
-          ${!appPwaState.isStandalone ? `
-            <section class="bg-white rounded-[26px] p-4 sm:p-5 border border-slate-200/70 shadow-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs shrink-0">
-                  <i data-lucide="download" class="w-5 h-5 stroke-[2.3]"></i>
-                </div>
-                <div class="min-w-0">
-                  <h3 class="font-display font-bold text-sm sm:text-base text-[#0f2530]">Instalar Aplicativo</h3>
-                  <p class="text-xs text-slate-500">Adicione à tela inicial do Android ou iOS.</p>
-                </div>
-              </div>
-              <button type="button" onclick="requestParentPwaInstall()"
-                class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#d7eef5] hover:bg-[#b2deec] text-[#084b63] border border-[#7dc5dd] font-bold text-xs sm:text-sm transition inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap">
-                <i data-lucide="smartphone" class="w-4 h-4 stroke-[2.3] shrink-0"></i>
-                <span>${appPwaState.canPrompt ? 'Instalar agora' : 'Ver como instalar'}</span>
-              </button>
             </section>
           ` : ''}
 
@@ -9671,8 +9817,8 @@
           <div class="p-6 text-center space-y-3">
             <p class="text-sm font-semibold text-red-600">${escapeHTML(adminPanelState.error)}</p>
             <button type="button" onclick="loadAdminUsuarios()"
-              class="px-4 py-2 rounded-xl bg-aqua-600 hover:bg-aqua-700 text-white text-xs font-bold transition inline-flex items-center gap-1.5">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              class="btn-client-cta px-4 py-2 rounded-xl border text-xs font-bold transition active:scale-95 inline-flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
               <span>Tentar novamente</span>
             </button>
           </div>
@@ -9768,8 +9914,8 @@
               <p class="text-xs sm:text-sm text-slate-500 mt-1">Usuários cadastrados ordenados pelo último acesso mais recente.</p>
             </div>
             <button type="button" onclick="loadAdminUsuarios()" ${adminPanelState.loading ? 'disabled' : ''}
-              class="px-3.5 py-2.5 rounded-2xl bg-[#d7eef5] hover:bg-[#b2deec] text-[#084b63] border border-[#7dc5dd] text-xs font-bold shadow-card active:scale-95 transition inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap disabled:opacity-60">
-              <i data-lucide="refresh-cw" class="w-4 h-4 stroke-[2.4] ${adminPanelState.loading ? 'animate-spin' : ''}"></i>
+              class="btn-client-cta px-3.5 py-2.5 rounded-2xl border text-xs font-bold shadow-card active:scale-95 transition inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap disabled:opacity-60">
+              <i data-lucide="refresh-cw" class="w-4 h-4 stroke-[2.4] shrink-0 ${adminPanelState.loading ? 'animate-spin' : ''}"></i>
               <span>${adminPanelState.loading ? 'Atualizando...' : 'Atualizar'}</span>
             </button>
           </div>

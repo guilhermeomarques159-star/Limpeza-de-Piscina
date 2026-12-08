@@ -3,7 +3,12 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { isAdminEmail, requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
-import { listAllUsuarios, upsertUsuarioOnLogin } from './src/db/usuarios.ts';
+import {
+  getUsuarioDataByUid,
+  listAllUsuarios,
+  saveUsuarioDataByUid,
+  upsertUsuarioOnLogin,
+} from './src/db/usuarios.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,7 +16,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '8mb' }));
 
 function isWhatsAppConfigured(): boolean {
   const token = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
@@ -55,6 +60,46 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
   } catch (error: unknown) {
     console.error('[api/auth/sync] failed:', error);
     const message = error instanceof Error ? error.message : 'Erro ao sincronizar usuário.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.get('/api/user/data', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+    const data = await getUsuarioDataByUid(uid);
+    res.json({ ok: true, data });
+  } catch (error: unknown) {
+    console.error('[api/user/data GET] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao carregar dados.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.put('/api/user/data', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const email = req.user?.email;
+    if (!uid || !email) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const payload = req.body?.data;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      res.status(400).json({ ok: false, error: 'Formato de dados inválido.' });
+      return;
+    }
+
+    await saveUsuarioDataByUid(uid, payload as Record<string, unknown>);
+    res.json({ ok: true });
+  } catch (error: unknown) {
+    console.error('[api/user/data PUT] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao salvar dados.';
     res.status(500).json({ ok: false, error: message });
   }
 });
