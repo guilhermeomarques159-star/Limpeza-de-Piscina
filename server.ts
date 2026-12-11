@@ -1,22 +1,41 @@
 import 'dotenv/config';
 import express from 'express';
+import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { isAdminEmail, requireAdmin, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
+  getUniqueDevicesAccessCount,
+  getUsuarioById,
   getUsuarioDataByUid,
   listAllUsuarios,
+  listUsuarioDevicesByUid,
+  markContaExcluidaAndDeleteUsuarioById,
   markUsuarioLoggedOutByUid,
+  registerUniqueDeviceAccess,
+  removeUsuarioDeviceByUid,
   saveUsuarioDataByUid,
+  upsertUsuarioDeviceSettings,
   upsertUsuarioOnLogin,
 } from './src/db/usuarios.ts';
+import {
+  deleteClienteForUser,
+  getUsuarioIdByUid,
+  listClientesByUserId,
+  syncClientesBulkForUser,
+  upsertClienteForUser,
+} from './src/db/clientes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const adminUsersEvents = new EventEmitter();
+adminUsersEvents.setMaxListeners(100);
+const userSessionEvents = new EventEmitter();
+userSessionEvents.setMaxListeners(500);
 
 app.use(express.json({ limit: '8mb' }));
 
@@ -58,6 +77,60 @@ app.get('/api/version', (_req, res) => {
   });
 });
 
+app.post('/api/access/register', async (req, res) => {
+  if (!isSameOriginRequest(req)) {
+    res.status(403).json({ ok: false, error: 'Origem não autorizada.' });
+    return;
+  }
+
+  const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+    .split(',')[0]
+    .trim();
+  if (!checkAccessRegisterRateLimit(clientIp)) {
+    res.status(429).json({ ok: false, error: 'Muitas tentativas em sequência.' });
+    return;
+  }
+
+  try {
+    const rawDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    const rawFingerprint =
+      typeof req.body?.deviceFingerprint === 'string'
+        ? req.body.deviceFingerprint.trim().slice(0, 100)
+        : '';
+    const rawPlatform =
+      typeof req.body?.platform === 'string' ? req.body.platform.trim().slice(0, 30) : '';
+
+    const cleanDeviceId = rawDeviceId.replace(/[^a-zA-Z0-9._:-]/g, '');
+    if (cleanDeviceId.length < 8) {
+      res.status(400).json({ ok: false, error: 'Identificador de dispositivo inválido.' });
+      return;
+    }
+
+    const result = await registerUniqueDeviceAccess({
+      deviceId: cleanDeviceId,
+      deviceFingerprint: rawFingerprint,
+      platform: rawPlatform,
+    });
+
+    if (result.counted) {
+      adminUsersEvents.emit('changed');
+    }
+
+    res.json({
+      ok: true,
+      counted: result.counted,
+      alreadyRegistered: result.alreadyRegistered,
+      totalUniqueDevices: result.totalUniqueDevices,
+    });
+  } catch (error: unknown) {
+    console.error('[api/access/register] failed:', error);
+    const message =
+      error instanceof Error ? error.message : 'Erro ao registrar dispositivo.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
 app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
   try {
     const uid = req.user?.uid;
@@ -70,6 +143,16 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
     const bodyNome = typeof req.body?.nome === 'string' ? req.body.nome.trim().slice(0, 120) : '';
     const bodyDeviceId =
       typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    const bodyDeviceFingerprint =
+      typeof req.body?.deviceFingerprint === 'string'
+        ? req.body.deviceFingerprint.trim().slice(0, 100)
+        : '';
+    const bodyDeviceName =
+      typeof req.body?.deviceName === 'string' ? req.body.deviceName.trim().slice(0, 80) : '';
+    const bodyPlatform =
+      typeof req.body?.platform === 'string' ? req.body.platform.trim().slice(0, 30) : '';
+    const bodyProvider =
+      typeof req.body?.provider === 'string' ? req.body.provider.trim().slice(0, 30) : '';
     const tokenNome = typeof req.user?.name === 'string' ? req.user.name.trim().slice(0, 120) : '';
 
     const usuario = await upsertUsuarioOnLogin({
@@ -78,7 +161,12 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
       nome: bodyNome,
       fallbackNome: tokenNome,
       deviceId: bodyDeviceId,
+      deviceFingerprint: bodyDeviceFingerprint,
+      deviceName: bodyDeviceName,
+      platform: bodyPlatform,
+      provider: bodyProvider,
     });
+    adminUsersEvents.emit('changed');
     res.json({
       ok: true,
       usuario: {
@@ -107,7 +195,12 @@ app.post('/api/auth/logout', requireAuth, async (req: AuthRequest, res) => {
     }
     const bodyDeviceId =
       typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
-    await markUsuarioLoggedOutByUid(uid, bodyDeviceId);
+    const bodyDeviceFingerprint =
+      typeof req.body?.deviceFingerprint === 'string'
+        ? req.body.deviceFingerprint.trim().slice(0, 100)
+        : '';
+    await markUsuarioLoggedOutByUid(uid, bodyDeviceId, bodyDeviceFingerprint);
+    adminUsersEvents.emit('changed');
     res.json({ ok: true });
   } catch (error: unknown) {
     console.error('[api/auth/logout] failed:', error);
@@ -116,8 +209,260 @@ app.post('/api/auth/logout', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
+app.get('/api/auth/session-stream', requireAuth, (req: AuthRequest, res) => {
+  const uid = req.user?.uid;
+  if (!uid) {
+    res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, no-transform, must-revalidate');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  res.write(': connected\n\n');
+
+  const onDeleted = (deletedUid: string) => {
+    if (deletedUid !== uid) return;
+    try {
+      res.write(`event: account-deleted\ndata: ${JSON.stringify({ reason: 'deleted' })}\n\n`);
+      res.end();
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  };
+
+  const onClientesChanged = (payload: { uid: string; originDeviceId?: string }) => {
+    if (payload.uid !== uid) return;
+    try {
+      res.write(
+        `event: clientes-changed\ndata: ${JSON.stringify({ originDeviceId: payload.originDeviceId || '' })}\n\n`
+      );
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  };
+
+  const onAppDataChanged = (payload: { uid: string; originDeviceId?: string }) => {
+    if (payload.uid !== uid) return;
+    try {
+      res.write(
+        `event: appdata-changed\ndata: ${JSON.stringify({ originDeviceId: payload.originDeviceId || '' })}\n\n`
+      );
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  };
+
+  const onDevicesChanged = (payload: { uid: string; originDeviceId?: string }) => {
+    if (payload.uid !== uid) return;
+    try {
+      res.write(
+        `event: devices-changed\ndata: ${JSON.stringify({ originDeviceId: payload.originDeviceId || '' })}\n\n`
+      );
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  };
+
+  userSessionEvents.on('deleted', onDeleted);
+  userSessionEvents.on('clientes-changed', onClientesChanged);
+  userSessionEvents.on('appdata-changed', onAppDataChanged);
+  userSessionEvents.on('devices-changed', onDevicesChanged);
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    userSessionEvents.off('deleted', onDeleted);
+    userSessionEvents.off('clientes-changed', onClientesChanged);
+    userSessionEvents.off('appdata-changed', onAppDataChanged);
+    userSessionEvents.off('devices-changed', onDevicesChanged);
+    res.end();
+  });
+});
+
+app.get('/api/auth/session-check', requireAuth, (_req: AuthRequest, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({ ok: true });
+});
+
+async function resolveAuthenticatedUserId(req: AuthRequest): Promise<number | null> {
+  const uid = req.user?.uid;
+  const email = req.user?.email;
+  if (!uid || !email) return null;
+
+  const existingId = await getUsuarioIdByUid(uid);
+  if (existingId !== null) return existingId;
+
+  const created = await upsertUsuarioOnLogin({
+    uid,
+    email,
+    fallbackNome: typeof req.user?.name === 'string' ? req.user.name : '',
+  });
+  adminUsersEvents.emit('changed');
+  return created.id;
+}
+
+app.get('/api/clientes', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const userId = await resolveAuthenticatedUserId(req);
+    if (!userId) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+    const rows = await listClientesByUserId(userId);
+    res.json({ ok: true, clientes: rows });
+  } catch (error: unknown) {
+    console.error('[api/clientes GET] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao carregar clientes.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.post('/api/clientes', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const userId = await resolveAuthenticatedUserId(req);
+    if (!uid || !userId) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const rawCliente =
+      req.body?.cliente && typeof req.body.cliente === 'object' ? req.body.cliente : req.body;
+    if (!rawCliente || typeof rawCliente !== 'object' || Array.isArray(rawCliente)) {
+      res.status(400).json({ ok: false, error: 'Dados do cliente inválidos.' });
+      return;
+    }
+
+    const saved = await upsertClienteForUser(userId, rawCliente as Record<string, unknown>);
+    const originDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    userSessionEvents.emit('clientes-changed', { uid, originDeviceId });
+
+    res.json({ ok: true, cliente: saved });
+  } catch (error: unknown) {
+    console.error('[api/clientes POST] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao salvar cliente.';
+    res.status(400).json({ ok: false, error: message });
+  }
+});
+
+app.post('/api/clientes/bulk', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const userId = await resolveAuthenticatedUserId(req);
+    if (!uid || !userId) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const mode = req.body?.mode === 'replace' ? 'replace' : 'merge';
+    const rawList = Array.isArray(req.body?.clientes) ? req.body.clientes : null;
+    if (!rawList) {
+      res.status(400).json({ ok: false, error: 'Lista de clientes inválida.' });
+      return;
+    }
+
+    const updatedList = await syncClientesBulkForUser(
+      userId,
+      rawList as Array<Record<string, unknown>>,
+      mode
+    );
+    const originDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    userSessionEvents.emit('clientes-changed', { uid, originDeviceId });
+
+    res.json({ ok: true, clientes: updatedList });
+  } catch (error: unknown) {
+    console.error('[api/clientes/bulk POST] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao sincronizar clientes.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.put('/api/clientes/:clientKey', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const userId = await resolveAuthenticatedUserId(req);
+    if (!uid || !userId) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const clientKey = String(req.params.clientKey || '').trim();
+    if (!clientKey) {
+      res.status(400).json({ ok: false, error: 'Identificador do cliente inválido.' });
+      return;
+    }
+
+    const rawCliente =
+      req.body?.cliente && typeof req.body.cliente === 'object' ? req.body.cliente : req.body;
+    if (!rawCliente || typeof rawCliente !== 'object' || Array.isArray(rawCliente)) {
+      res.status(400).json({ ok: false, error: 'Dados do cliente inválidos.' });
+      return;
+    }
+
+    const saved = await upsertClienteForUser(
+      userId,
+      rawCliente as Record<string, unknown>,
+      clientKey
+    );
+    const originDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    userSessionEvents.emit('clientes-changed', { uid, originDeviceId });
+
+    res.json({ ok: true, cliente: saved });
+  } catch (error: unknown) {
+    console.error('[api/clientes PUT] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao atualizar cliente.';
+    res.status(400).json({ ok: false, error: message });
+  }
+});
+
+app.delete('/api/clientes/:clientKey', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    const userId = await resolveAuthenticatedUserId(req);
+    if (!uid || !userId) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const clientKey = String(req.params.clientKey || '').trim();
+    if (!clientKey) {
+      res.status(400).json({ ok: false, error: 'Identificador do cliente inválido.' });
+      return;
+    }
+
+    const deleted = await deleteClienteForUser(userId, clientKey);
+    const originDeviceId =
+      typeof req.query?.deviceId === 'string'
+        ? req.query.deviceId.trim().slice(0, 100)
+        : typeof req.body?.deviceId === 'string'
+          ? req.body.deviceId.trim().slice(0, 100)
+          : '';
+    userSessionEvents.emit('clientes-changed', { uid, originDeviceId });
+
+    res.json({ ok: true, deleted });
+  } catch (error: unknown) {
+    console.error('[api/clientes DELETE] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao excluir cliente.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
 app.get('/api/user/data', requireAuth, async (req: AuthRequest, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     const uid = req.user?.uid;
     if (!uid) {
       res.status(401).json({ ok: false, error: 'Sessão inválida.' });
@@ -147,7 +492,11 @@ app.put('/api/user/data', requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
-    await saveUsuarioDataByUid(uid, payload as Record<string, unknown>);
+    const { clients: _ignoredClients, ...cleanPayload } = payload as Record<string, unknown>;
+    await saveUsuarioDataByUid(uid, cleanPayload);
+    const originDeviceId =
+      typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim().slice(0, 100) : '';
+    userSessionEvents.emit('appdata-changed', { uid, originDeviceId });
     res.json({ ok: true });
   } catch (error: unknown) {
     console.error('[api/user/data PUT] failed:', error);
@@ -156,11 +505,115 @@ app.put('/api/user/data', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
+app.get('/api/sync/devices', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const uid = req.user?.uid;
+    if (!uid) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+    const currentDeviceId =
+      typeof req.query?.deviceId === 'string' ? req.query.deviceId.trim().slice(0, 100) : '';
+    const devices = await listUsuarioDevicesByUid(uid, currentDeviceId);
+    res.json({ ok: true, devices });
+  } catch (error: unknown) {
+    console.error('[api/sync/devices GET] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao carregar dispositivos.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.put('/api/sync/device', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+
+    const targetDeviceId =
+      typeof req.body?.targetDeviceId === 'string'
+        ? req.body.targetDeviceId.trim().slice(0, 100)
+        : typeof req.body?.deviceId === 'string'
+          ? req.body.deviceId.trim().slice(0, 100)
+          : '';
+    const currentDeviceId =
+      typeof req.body?.currentDeviceId === 'string'
+        ? req.body.currentDeviceId.trim().slice(0, 100)
+        : targetDeviceId;
+
+    if (!targetDeviceId) {
+      res.status(400).json({ ok: false, error: 'Identificador do dispositivo obrigatório.' });
+      return;
+    }
+
+    const devices = await upsertUsuarioDeviceSettings(
+      uid,
+      {
+        deviceId: targetDeviceId,
+        deviceName: typeof req.body?.deviceName === 'string' ? req.body.deviceName : undefined,
+        platform: typeof req.body?.platform === 'string' ? req.body.platform : undefined,
+        provider: typeof req.body?.provider === 'string' ? req.body.provider : undefined,
+        syncEnabled:
+          typeof req.body?.syncEnabled === 'boolean' ? req.body.syncEnabled : undefined,
+        lastSyncAt:
+          typeof req.body?.lastSyncAt === 'string' ? req.body.lastSyncAt : undefined,
+        markSyncedNow: Boolean(req.body?.markSyncedNow),
+      },
+      currentDeviceId
+    );
+
+    userSessionEvents.emit('devices-changed', { uid, originDeviceId: currentDeviceId });
+    adminUsersEvents.emit('changed');
+    res.json({ ok: true, devices });
+  } catch (error: unknown) {
+    console.error('[api/sync/device PUT] failed:', error);
+    const message =
+      error instanceof Error ? error.message : 'Erro ao atualizar configuração do dispositivo.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+app.delete('/api/sync/device/:deviceId', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      res.status(401).json({ ok: false, error: 'Sessão inválida.' });
+      return;
+    }
+    const targetDeviceId = String(req.params.deviceId || '').trim().slice(0, 100);
+    const currentDeviceId =
+      typeof req.query?.currentDeviceId === 'string'
+        ? req.query.currentDeviceId.trim().slice(0, 100)
+        : '';
+
+    if (!targetDeviceId) {
+      res.status(400).json({ ok: false, error: 'Identificador do dispositivo inválido.' });
+      return;
+    }
+
+    const devices = await removeUsuarioDeviceByUid(uid, targetDeviceId, currentDeviceId);
+    userSessionEvents.emit('devices-changed', { uid, originDeviceId: currentDeviceId });
+    adminUsersEvents.emit('changed');
+    res.json({ ok: true, devices });
+  } catch (error: unknown) {
+    console.error('[api/sync/device DELETE] failed:', error);
+    const message = error instanceof Error ? error.message : 'Erro ao remover dispositivo.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
 app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthRequest, res) => {
   try {
-    const rows = await listAllUsuarios();
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    const [rows, uniqueDevicesCount] = await Promise.all([
+      listAllUsuarios(),
+      getUniqueDevicesAccessCount(),
+    ]);
     res.json({
       ok: true,
+      uniqueDevicesCount,
       usuarios: rows.map((row) => ({
         id: row.id,
         nome: row.nome,
@@ -170,6 +623,7 @@ app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthReque
           : String(row.ultimoLogin),
         deslogado: Boolean(row.deslogado),
         dispositivos_conectados: Number(row.dispositivosConectados ?? 0),
+        acessos_count: Number(row.acessosCount ?? 1),
       })),
     });
   } catch (error: unknown) {
@@ -178,6 +632,106 @@ app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthReque
     res.status(500).json({ ok: false, error: message });
   }
 });
+
+app.get('/api/admin/usuarios/stream', requireAuth, requireAdmin, (req: AuthRequest, res) => {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, no-transform, must-revalidate');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+  res.write(': connected\n\n');
+
+  const onChanged = () => {
+    try {
+      res.write(`event: usuarios-changed\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  };
+
+  adminUsersEvents.on('changed', onChanged);
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      // Ignore write errors on closed socket
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    adminUsersEvents.off('changed', onChanged);
+    res.end();
+  });
+});
+
+app.delete('/api/admin/usuarios/:id', requireAuth, requireAdmin, async (req: AuthRequest, res) => {
+  const rawId = Number(req.params.id);
+  if (!Number.isInteger(rawId) || rawId <= 0) {
+    res.status(400).json({ ok: false, error: 'ID de usuário inválido.' });
+    return;
+  }
+
+  try {
+    const target = await getUsuarioById(rawId);
+    if (!target) {
+      res.status(404).json({ ok: false, error: 'Usuário não encontrado.' });
+      return;
+    }
+
+    const currentEmail = String(req.user?.email || '').trim().toLowerCase();
+    if (target.uid === req.user?.uid || target.email.trim().toLowerCase() === currentEmail) {
+      res.status(400).json({
+        ok: false,
+        error: 'Você não pode excluir sua própria conta de administrador.',
+      });
+      return;
+    }
+
+    // 1. Delete from PostgreSQL (usuarios + cascade usuario_dispositivos) and record pre-deletion revocation
+    await markContaExcluidaAndDeleteUsuarioById(target.id);
+
+    // 2. Kick out all currently open devices for this UID and return updated Admin counts
+    userSessionEvents.emit('deleted', target.uid);
+    adminUsersEvents.emit('changed');
+
+    const [usuarios, uniqueDevicesCount] = await Promise.all([
+      listAllUsuarios(),
+      getUniqueDevicesAccessCount(),
+    ]);
+
+    res.json({
+      ok: true,
+      deletedId: target.id,
+      email: target.email,
+      usuarios,
+      uniqueDevicesCount,
+    });
+  } catch (error: unknown) {
+    console.error('[api/admin/usuarios DELETE] failed:', error);
+    const message =
+      error instanceof Error ? error.message : 'Não foi possível excluir a conta do usuário.';
+    res.status(500).json({ ok: false, error: message });
+  }
+});
+
+const accessRateBuckets = new Map<string, number[]>();
+const ACCESS_RATE_WINDOW_MS = 60_000;
+const ACCESS_RATE_MAX_PER_MIN = 60;
+
+function checkAccessRegisterRateLimit(ipKey: string): boolean {
+  const now = Date.now();
+  const recent = (accessRateBuckets.get(ipKey) || []).filter(
+    (ts) => now - ts < ACCESS_RATE_WINDOW_MS
+  );
+  if (recent.length >= ACCESS_RATE_MAX_PER_MIN) {
+    accessRateBuckets.set(ipKey, recent);
+    return false;
+  }
+  recent.push(now);
+  accessRateBuckets.set(ipKey, recent);
+  return true;
+}
 
 const waRateBuckets = new Map<string, number[]>();
 const WA_RATE_WINDOW_MS = 60_000;

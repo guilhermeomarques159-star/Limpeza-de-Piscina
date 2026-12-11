@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import { isTokenBlockedByAccountDeletion } from '../db/usuarios.ts';
 
 export interface AuthRequest extends Request {
   user?: DecodedIdToken;
@@ -39,6 +40,19 @@ export const requireAuth = async (
 
   try {
     const decodedToken = await adminAuth.verifyIdToken(token);
+    const blocked = await isTokenBlockedByAccountDeletion(
+      decodedToken.uid,
+      typeof decodedToken.auth_time === 'number' ? decodedToken.auth_time : undefined,
+      decodedToken.email
+    );
+    if (blocked) {
+      res.status(401).json({
+        ok: false,
+        code: 'ACCOUNT_DELETED',
+        error: 'Sua conta foi excluída. Faça login novamente com seu e-mail.',
+      });
+      return;
+    }
     req.user = decodedToken;
     next();
   } catch (error) {

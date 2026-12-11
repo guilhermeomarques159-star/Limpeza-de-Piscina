@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Download, Loader2, LogIn, User } from 'lucide-react';
+import { useElasticOverscroll } from '../hooks/useElasticOverscroll.ts';
 
 interface LoginScreenProps {
   onSignIn: (optionalName?: string) => Promise<void>;
@@ -28,6 +29,10 @@ export function LoginScreen({
       ? 'Ver como instalar (Android)'
       : 'Ver como instalar';
   const [nome, setNome] = useState('');
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  useElasticOverscroll(scrollRef, contentRef, { maxStretch: 96 });
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -36,8 +41,15 @@ export function LoginScreen({
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#e2eff4] dark:bg-[#09131a] flex items-center justify-center p-4 sm:p-6 overflow-y-auto transition-colors">
-      <div className="w-full max-w-md bg-white dark:bg-[#0f1d26] rounded-[28px] border border-sky-200/80 dark:border-[#1e3a4c] shadow-xl p-6 sm:p-8 space-y-6">
+    <div
+      ref={scrollRef}
+      className="h-full w-full bg-[#e2eff4] dark:bg-[#09131a] overflow-y-auto overflow-x-hidden overscroll-none transition-colors"
+    >
+      <div
+        ref={contentRef}
+        className="min-h-full w-full flex items-center justify-center p-4 sm:p-6"
+      >
+        <div className="w-full max-w-md bg-white dark:bg-[#0f1d26] rounded-[28px] border border-sky-200/80 dark:border-[#1e3a4c] shadow-xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-md border border-sky-200/80 dark:border-[#1e3a4c] bg-white flex items-center justify-center shrink-0">
             <img
@@ -137,6 +149,7 @@ export function LoginScreen({
             </div>
           )}
         </form>
+        </div>
       </div>
     </div>
   );

@@ -41,9 +41,9 @@
     #root,
     .app-viewport-shell {
       height: 100vh;
-      height: 100lvh;
+      height: 100dvh;
       min-height: 100vh;
-      min-height: 100lvh;
+      min-height: 100dvh;
     }
   }
 
@@ -52,9 +52,29 @@
   html.is-standalone #root,
   html.is-standalone .app-viewport-shell {
     height: 100vh;
-    height: 100lvh;
+    height: 100dvh;
     min-height: 100vh;
-    min-height: 100lvh;
+    min-height: 100dvh;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    @media (display-mode: standalone) {
+      html,
+      body,
+      #root,
+      .app-viewport-shell {
+        height: 100lvh;
+        min-height: 100lvh;
+      }
+    }
+
+    html.is-standalone,
+    html.is-standalone body,
+    html.is-standalone #root,
+    html.is-standalone .app-viewport-shell {
+      height: 100lvh;
+      min-height: 100lvh;
+    }
   }
 
   button,

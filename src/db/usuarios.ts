@@ -1,6 +1,12 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
-import { usuarioDispositivos, usuarios, type Usuario } from './schema.ts';
+import {
+  acessosDispositivos,
+  contasExcluidas,
+  usuarioDispositivos,
+  usuarios,
+  type Usuario,
+} from './schema.ts';
 
 export interface UpsertUsuarioInput {
   uid: string;
@@ -8,35 +14,225 @@ export interface UpsertUsuarioInput {
   nome?: string | null;
   fallbackNome?: string | null;
   deviceId?: string | null;
+  deviceFingerprint?: string | null;
+  deviceName?: string | null;
+  platform?: string | null;
+  provider?: string | null;
+}
+
+export interface SyncedDeviceDTO {
+  id: number;
+  deviceId: string;
+  deviceName: string;
+  platform: 'iOS' | 'Android' | 'Web';
+  provider: 'icloud' | 'google_drive' | 'cloud';
+  lastSyncAt: string | null;
+  syncEnabled: boolean;
+  ativo: boolean;
+  ultimoAcesso: string;
+  isCurrentDevice: boolean;
 }
 
 export interface AdminUsuarioRow
   extends Pick<Usuario, 'id' | 'nome' | 'email' | 'ultimoLogin' | 'deslogado'> {
   dispositivosConectados: number;
+  acessosCount: number;
+}
+
+export interface RegisterUniqueDeviceAccessResult {
+  counted: boolean;
+  alreadyRegistered: boolean;
+  totalUniqueDevices: number;
 }
 
 function sanitizeDeviceId(raw?: string | null): string {
   if (typeof raw !== 'string') return '';
-  return raw.trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 100);
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 100);
+  return cleaned.length >= 8 ? cleaned : '';
 }
 
-async function touchUsuarioDevice(usuarioId: number, deviceId: string, now: Date): Promise<void> {
-  if (!deviceId) return;
-  await db
-    .insert(usuarioDispositivos)
-    .values({
-      usuarioId,
-      deviceId,
-      ativo: true,
-      ultimoAcesso: now,
-    })
-    .onConflictDoUpdate({
-      target: [usuarioDispositivos.usuarioId, usuarioDispositivos.deviceId],
-      set: {
-        ativo: true,
-        ultimoAcesso: now,
-      },
-    });
+function sanitizeFingerprint(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 100);
+  return cleaned.length >= 8 ? cleaned : '';
+}
+
+function sanitizePlatform(raw?: string | null): 'iOS' | 'Android' | 'Web' {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (s === 'ios' || s === 'iphone' || s === 'ipad') return 'iOS';
+  if (s === 'android') return 'Android';
+  return 'Web';
+}
+
+function sanitizeProvider(raw?: string | null): 'icloud' | 'google_drive' | 'cloud' {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (s === 'icloud') return 'icloud';
+  if (s === 'google_drive') return 'google_drive';
+  return 'cloud';
+}
+
+function sanitizeDeviceName(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, 80);
+}
+
+export async function getUniqueDevicesAccessCount(): Promise<number> {
+  try {
+    const rows = await db
+      .select({ count: sql<number>`count(distinct ${usuarioDispositivos.deviceId})::int` })
+      .from(usuarioDispositivos)
+      .innerJoin(usuarios, eq(usuarios.id, usuarioDispositivos.usuarioId));
+    return Number(rows[0]?.count ?? 0);
+  } catch (error) {
+    console.error('Database query failed in getUniqueDevicesAccessCount:', error);
+    return 0;
+  }
+}
+
+export async function registerUniqueDeviceAccess(input: {
+  deviceId?: string | null;
+  deviceFingerprint?: string | null;
+  platform?: string | null;
+  usuarioId?: number | null;
+}): Promise<RegisterUniqueDeviceAccessResult> {
+  const cleanDeviceId = sanitizeDeviceId(input.deviceId);
+  const cleanFp = sanitizeFingerprint(input.deviceFingerprint);
+  if (!cleanDeviceId) {
+    return {
+      counted: false,
+      alreadyRegistered: false,
+      totalUniqueDevices: await getUniqueDevicesAccessCount(),
+    };
+  }
+
+  const platform = sanitizePlatform(input.platform);
+  const now = new Date();
+  const validUserId =
+    typeof input.usuarioId === 'number' && Number.isInteger(input.usuarioId) && input.usuarioId > 0
+      ? input.usuarioId
+      : null;
+
+  try {
+    const inserted = await db
+      .insert(acessosDispositivos)
+      .values({
+        deviceId: cleanDeviceId,
+        deviceFingerprint: cleanFp,
+        platform,
+        firstUserId: validUserId,
+        createdAt: now,
+        lastSeenAt: now,
+      })
+      .onConflictDoNothing({ target: acessosDispositivos.deviceId })
+      .returning({ id: acessosDispositivos.id });
+
+    if (inserted.length === 0) {
+      await db
+        .update(acessosDispositivos)
+        .set({
+          lastSeenAt: now,
+          ...(cleanFp ? { deviceFingerprint: cleanFp } : {}),
+          ...(validUserId
+            ? {
+                firstUserId: sql`COALESCE(${acessosDispositivos.firstUserId}, ${validUserId})`,
+              }
+            : {}),
+        })
+        .where(eq(acessosDispositivos.deviceId, cleanDeviceId));
+
+      return {
+        counted: false,
+        alreadyRegistered: true,
+        totalUniqueDevices: await getUniqueDevicesAccessCount(),
+      };
+    }
+
+    return {
+      counted: true,
+      alreadyRegistered: false,
+      totalUniqueDevices: await getUniqueDevicesAccessCount(),
+    };
+  } catch (error) {
+    console.error('Database query failed in registerUniqueDeviceAccess:', error);
+    throw new Error('Não foi possível registrar o acesso do dispositivo.', { cause: error });
+  }
+}
+
+async function touchUsuarioDevice(
+  usuarioId: number,
+  deviceId: string,
+  deviceFingerprint: string,
+  now: Date,
+  meta?: { deviceName?: string; platform?: 'iOS' | 'Android' | 'Web'; provider?: 'icloud' | 'google_drive' | 'cloud' }
+): Promise<void> {
+  if (!deviceId && !deviceFingerprint) return;
+  const platform = meta?.platform || 'Web';
+  const defaultProvider = platform === 'iOS' ? 'icloud' : 'google_drive';
+  const provider = meta?.provider || defaultProvider;
+  const deviceName = meta?.deviceName || '';
+
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`ud:${usuarioId}`}))`);
+
+    const matchCondition =
+      deviceId && deviceFingerprint
+        ? or(
+            eq(usuarioDispositivos.deviceId, deviceId),
+            eq(usuarioDispositivos.deviceFingerprint, deviceFingerprint)
+          )
+        : deviceId
+          ? eq(usuarioDispositivos.deviceId, deviceId)
+          : eq(usuarioDispositivos.deviceFingerprint, deviceFingerprint);
+
+    const existing = await tx
+      .select()
+      .from(usuarioDispositivos)
+      .where(and(eq(usuarioDispositivos.usuarioId, usuarioId), matchCondition))
+      .limit(1);
+
+    if (existing.length > 0) {
+      const current = existing[0];
+      await tx
+        .update(usuarioDispositivos)
+        .set({
+          ativo: true,
+          ultimoAcesso: now,
+          ...(deviceFingerprint && !current.deviceFingerprint ? { deviceFingerprint } : {}),
+          ...(meta?.platform ? { platform } : {}),
+        })
+        .where(eq(usuarioDispositivos.id, current.id));
+    } else if (deviceId) {
+      await tx
+        .insert(usuarioDispositivos)
+        .values({
+          usuarioId,
+          deviceId,
+          deviceFingerprint,
+          deviceName,
+          platform,
+          provider,
+          syncEnabled: true,
+          ativo: true,
+          ultimoAcesso: now,
+        })
+        .onConflictDoNothing();
+    }
+
+    const totalDevicesRows = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(usuarioDispositivos)
+      .where(eq(usuarioDispositivos.usuarioId, usuarioId));
+
+    const uniqueUserDevicesCount = Math.max(1, Number(totalDevicesRows[0]?.count ?? 1));
+    await tx
+      .update(usuarios)
+      .set({
+        ...(deviceId ? { deviceId } : {}),
+        ...(deviceFingerprint ? { deviceFingerprint } : {}),
+        acessosCount: uniqueUserDevicesCount,
+      })
+      .where(eq(usuarios.id, usuarioId));
+  });
 }
 
 export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<Usuario> {
@@ -47,6 +243,8 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
     typeof input.fallbackNome === 'string' ? input.fallbackNome.trim().slice(0, 120) : '';
   const initialNome = explicitNome || fallbackNome;
   const cleanDeviceId = sanitizeDeviceId(input.deviceId);
+  const cleanFp = sanitizeFingerprint(input.deviceFingerprint);
+  const platform = sanitizePlatform(input.platform);
   const now = new Date();
 
   try {
@@ -68,6 +266,8 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
           nome: nextNome,
           ultimoLogin: now,
           deslogado: false,
+          ...(cleanDeviceId && !current.deviceId ? { deviceId: cleanDeviceId } : {}),
+          ...(cleanFp && !current.deviceFingerprint ? { deviceFingerprint: cleanFp } : {}),
         })
         .where(eq(usuarios.id, current.id))
         .returning();
@@ -89,6 +289,8 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
             nome: nextNome,
             ultimoLogin: now,
             deslogado: false,
+            ...(cleanDeviceId && !current.deviceId ? { deviceId: cleanDeviceId } : {}),
+            ...(cleanFp && !current.deviceFingerprint ? { deviceFingerprint: cleanFp } : {}),
           })
           .where(eq(usuarios.id, current.id))
           .returning();
@@ -100,6 +302,9 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
             uid: cleanUid,
             email: normalizedEmail,
             nome: initialNome,
+            deviceId: cleanDeviceId,
+            deviceFingerprint: cleanFp,
+            acessosCount: 1,
             ultimoLogin: now,
             deslogado: false,
             updatedAt: now,
@@ -119,7 +324,20 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
     }
 
     if (cleanDeviceId) {
-      await touchUsuarioDevice(usuario.id, cleanDeviceId, now);
+      await registerUniqueDeviceAccess({
+        deviceId: cleanDeviceId,
+        deviceFingerprint: cleanFp,
+        platform,
+        usuarioId: usuario.id,
+      });
+    }
+
+    if (cleanDeviceId || cleanFp) {
+      await touchUsuarioDevice(usuario.id, cleanDeviceId, cleanFp, now, {
+        deviceName: sanitizeDeviceName(input.deviceName),
+        platform,
+        provider: input.provider ? sanitizeProvider(input.provider) : undefined,
+      });
     }
 
     return usuario;
@@ -166,10 +384,15 @@ export async function saveUsuarioDataByUid(
   }
 }
 
-export async function markUsuarioLoggedOutByUid(uid: string, deviceId?: string | null): Promise<void> {
+export async function markUsuarioLoggedOutByUid(
+  uid: string,
+  deviceId?: string | null,
+  deviceFingerprint?: string | null
+): Promise<void> {
   const cleanUid = uid.trim();
   if (!cleanUid) return;
   const cleanDeviceId = sanitizeDeviceId(deviceId);
+  const cleanFp = sanitizeFingerprint(deviceFingerprint);
   const now = new Date();
 
   try {
@@ -182,16 +405,21 @@ export async function markUsuarioLoggedOutByUid(uid: string, deviceId?: string |
     if (found.length === 0) return;
     const usuarioId = found[0].id;
 
-    if (cleanDeviceId) {
+    if (cleanDeviceId || cleanFp) {
+      const deviceMatch =
+        cleanDeviceId && cleanFp
+          ? or(
+              eq(usuarioDispositivos.deviceId, cleanDeviceId),
+              eq(usuarioDispositivos.deviceFingerprint, cleanFp)
+            )
+          : cleanDeviceId
+            ? eq(usuarioDispositivos.deviceId, cleanDeviceId)
+            : eq(usuarioDispositivos.deviceFingerprint, cleanFp);
+
       await db
         .update(usuarioDispositivos)
         .set({ ativo: false, ultimoAcesso: now })
-        .where(
-          and(
-            eq(usuarioDispositivos.usuarioId, usuarioId),
-            eq(usuarioDispositivos.deviceId, cleanDeviceId)
-          )
-        );
+        .where(and(eq(usuarioDispositivos.usuarioId, usuarioId), deviceMatch));
 
       const remainingRows = await db
         .select({ count: sql<number>`count(*)::int` })
@@ -237,7 +465,8 @@ export async function listAllUsuarios(): Promise<AdminUsuarioRow[]> {
         email: usuarios.email,
         ultimoLogin: usuarios.ultimoLogin,
         deslogado: usuarios.deslogado,
-        dispositivosConectados: sql<number>`count(${usuarioDispositivos.id})::int`,
+        acessosCount: usuarios.acessosCount,
+        dispositivosConectados: sql<number>`count(distinct ${usuarioDispositivos.id})::int`,
       })
       .from(usuarios)
       .leftJoin(
@@ -249,10 +478,341 @@ export async function listAllUsuarios(): Promise<AdminUsuarioRow[]> {
 
     return rows.map((row) => ({
       ...row,
+      acessosCount: Number(row.acessosCount ?? 1),
       dispositivosConectados: Number(row.dispositivosConectados ?? 0),
     }));
   } catch (error) {
     console.error('Database query failed in listAllUsuarios:', error);
     throw new Error('Não foi possível carregar a lista de usuários.', { cause: error });
+  }
+}
+
+export interface DeletedUsuarioInfo {
+  id: number;
+  uid: string;
+  email: string;
+  nome: string;
+}
+
+export async function getUsuarioById(id: number): Promise<DeletedUsuarioInfo | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  try {
+    const rows = await db
+      .select({
+        id: usuarios.id,
+        uid: usuarios.uid,
+        email: usuarios.email,
+        nome: usuarios.nome,
+      })
+      .from(usuarios)
+      .where(eq(usuarios.id, id))
+      .limit(1);
+    return rows[0] ?? null;
+  } catch (error) {
+    console.error('Database query failed in getUsuarioById:', error);
+    throw new Error('Não foi possível localizar o usuário.', { cause: error });
+  }
+}
+
+export async function markContaExcluidaAndDeleteUsuarioById(
+  id: number
+): Promise<DeletedUsuarioInfo | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const now = new Date();
+  try {
+    return await db.transaction(async (tx) => {
+      const found = await tx
+        .select({
+          id: usuarios.id,
+          uid: usuarios.uid,
+          email: usuarios.email,
+          nome: usuarios.nome,
+        })
+        .from(usuarios)
+        .where(eq(usuarios.id, id))
+        .limit(1);
+
+      if (found.length === 0) return null;
+      const target = found[0];
+
+      await tx
+        .insert(contasExcluidas)
+        .values({
+          uid: target.uid,
+          email: target.email,
+          deletedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: contasExcluidas.uid,
+          set: {
+            email: target.email,
+            deletedAt: now,
+          },
+        });
+
+      await tx.delete(usuarios).where(eq(usuarios.id, target.id));
+      return target;
+    });
+  } catch (error) {
+    console.error('Database query failed in markContaExcluidaAndDeleteUsuarioById:', error);
+    throw new Error('Não foi possível excluir o usuário do banco de dados.', { cause: error });
+  }
+}
+
+export async function isTokenBlockedByAccountDeletion(
+  uid: string,
+  authTimeSeconds?: number,
+  email?: string | null
+): Promise<boolean> {
+  const cleanUid = uid.trim();
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!cleanUid && !cleanEmail) return false;
+  try {
+    const conditions = [];
+    if (cleanUid) conditions.push(eq(contasExcluidas.uid, cleanUid));
+    if (cleanEmail) conditions.push(eq(contasExcluidas.email, cleanEmail));
+
+    const rows = await db
+      .select({ deletedAt: contasExcluidas.deletedAt })
+      .from(contasExcluidas)
+      .where(conditions.length === 1 ? conditions[0] : or(...conditions));
+
+    if (rows.length === 0) return false;
+
+    let maxDeletedAtMs = 0;
+    for (const row of rows) {
+      const deletedAtMs =
+        row.deletedAt instanceof Date
+          ? row.deletedAt.getTime()
+          : new Date(row.deletedAt).getTime();
+      if (Number.isFinite(deletedAtMs) && deletedAtMs > maxDeletedAtMs) {
+        maxDeletedAtMs = deletedAtMs;
+      }
+    }
+    if (maxDeletedAtMs <= 0) return false;
+
+    const authTimeMs =
+      typeof authTimeSeconds === 'number' && Number.isFinite(authTimeSeconds)
+        ? authTimeSeconds * 1000
+        : 0;
+
+    return authTimeMs <= maxDeletedAtMs;
+  } catch (error) {
+    console.error('Database query failed in isTokenBlockedByAccountDeletion:', error);
+    return false;
+  }
+}
+
+function mapDeviceRowToDTO(
+  row: typeof usuarioDispositivos.$inferSelect,
+  currentDeviceId?: string
+): SyncedDeviceDTO {
+  const platform = sanitizePlatform(row.platform);
+  const provider = sanitizeProvider(row.provider);
+  const fallbackName =
+    platform === 'iOS' ? 'iPhone / iPad' : platform === 'Android' ? 'Celular Android' : 'Navegador Web';
+  return {
+    id: row.id,
+    deviceId: row.deviceId,
+    deviceName: row.deviceName && row.deviceName.trim() ? row.deviceName.trim() : fallbackName,
+    platform,
+    provider,
+    lastSyncAt:
+      row.lastSyncAt instanceof Date
+        ? row.lastSyncAt.toISOString()
+        : row.lastSyncAt
+          ? String(row.lastSyncAt)
+          : null,
+    syncEnabled: Boolean(row.syncEnabled),
+    ativo: Boolean(row.ativo),
+    ultimoAcesso:
+      row.ultimoAcesso instanceof Date ? row.ultimoAcesso.toISOString() : String(row.ultimoAcesso),
+    isCurrentDevice: Boolean(currentDeviceId && row.deviceId === currentDeviceId),
+  };
+}
+
+export async function listUsuarioDevicesByUid(
+  uid: string,
+  currentDeviceId?: string | null
+): Promise<SyncedDeviceDTO[]> {
+  const cleanUid = uid.trim();
+  const cleanCurrent = sanitizeDeviceId(currentDeviceId);
+  if (!cleanUid) return [];
+
+  try {
+    const userRows = await db
+      .select({ id: usuarios.id })
+      .from(usuarios)
+      .where(eq(usuarios.uid, cleanUid))
+      .limit(1);
+
+    if (userRows.length === 0) return [];
+    const usuarioId = userRows[0].id;
+
+    const rows = await db
+      .select()
+      .from(usuarioDispositivos)
+      .where(eq(usuarioDispositivos.usuarioId, usuarioId))
+      .orderBy(desc(usuarioDispositivos.lastSyncAt), desc(usuarioDispositivos.ultimoAcesso));
+
+    return rows.map((row) => mapDeviceRowToDTO(row, cleanCurrent));
+  } catch (error) {
+    console.error('Database query failed in listUsuarioDevicesByUid:', error);
+    throw new Error('Não foi possível carregar os dispositivos sincronizados.', { cause: error });
+  }
+}
+
+export interface UpdateDeviceSyncInput {
+  deviceId: string;
+  deviceName?: string;
+  platform?: string;
+  provider?: string;
+  syncEnabled?: boolean;
+  lastSyncAt?: string | null;
+  markSyncedNow?: boolean;
+}
+
+export async function upsertUsuarioDeviceSettings(
+  uid: string,
+  input: UpdateDeviceSyncInput,
+  currentDeviceId?: string | null
+): Promise<SyncedDeviceDTO[]> {
+  const cleanUid = uid.trim();
+  const targetDeviceId = sanitizeDeviceId(input.deviceId);
+  const cleanCurrent = sanitizeDeviceId(currentDeviceId || targetDeviceId);
+  if (!cleanUid || !targetDeviceId) {
+    throw new Error('Identificador de dispositivo inválido.');
+  }
+
+  const now = new Date();
+  let parsedLastSync: Date | undefined;
+  if (input.markSyncedNow) {
+    parsedLastSync = now;
+  } else if (typeof input.lastSyncAt === 'string' && input.lastSyncAt.trim()) {
+    const d = new Date(input.lastSyncAt);
+    if (!Number.isNaN(d.getTime())) parsedLastSync = d;
+  }
+
+  try {
+    const userRows = await db
+      .select({ id: usuarios.id })
+      .from(usuarios)
+      .where(eq(usuarios.uid, cleanUid))
+      .limit(1);
+
+    if (userRows.length === 0) {
+      throw new Error('Usuário autenticado não encontrado.');
+    }
+    const usuarioId = userRows[0].id;
+
+    const existing = await db
+      .select()
+      .from(usuarioDispositivos)
+      .where(
+        and(
+          eq(usuarioDispositivos.usuarioId, usuarioId),
+          eq(usuarioDispositivos.deviceId, targetDeviceId)
+        )
+      )
+      .limit(1);
+
+    if (existing.length === 0) {
+      const platform = sanitizePlatform(input.platform);
+      const provider = input.provider
+        ? sanitizeProvider(input.provider)
+        : platform === 'iOS'
+          ? 'icloud'
+          : 'google_drive';
+      const deviceName = sanitizeDeviceName(input.deviceName);
+      await db.insert(usuarioDispositivos).values({
+        usuarioId,
+        deviceId: targetDeviceId,
+        deviceName,
+        platform,
+        provider,
+        syncEnabled: input.syncEnabled !== undefined ? Boolean(input.syncEnabled) : true,
+        lastSyncAt: parsedLastSync ?? null,
+        ativo: true,
+        ultimoAcesso: now,
+      });
+    } else {
+      const updateFields: Partial<typeof usuarioDispositivos.$inferInsert> = {
+        ultimoAcesso: now,
+      };
+      if (input.deviceName !== undefined) {
+        updateFields.deviceName = sanitizeDeviceName(input.deviceName);
+      }
+      if (input.platform !== undefined) {
+        updateFields.platform = sanitizePlatform(input.platform);
+      }
+      if (input.provider !== undefined) {
+        updateFields.provider = sanitizeProvider(input.provider);
+      }
+      if (input.syncEnabled !== undefined) {
+        updateFields.syncEnabled = Boolean(input.syncEnabled);
+      }
+      if (parsedLastSync) {
+        updateFields.lastSyncAt = parsedLastSync;
+      }
+
+      await db
+        .update(usuarioDispositivos)
+        .set(updateFields)
+        .where(eq(usuarioDispositivos.id, existing[0].id));
+    }
+
+    return await listUsuarioDevicesByUid(cleanUid, cleanCurrent);
+  } catch (error) {
+    console.error('Database query failed in upsertUsuarioDeviceSettings:', error);
+    throw new Error('Não foi possível atualizar as configurações do dispositivo.', { cause: error });
+  }
+}
+
+export async function removeUsuarioDeviceByUid(
+  uid: string,
+  targetDeviceId: string,
+  currentDeviceId?: string | null
+): Promise<SyncedDeviceDTO[]> {
+  const cleanUid = uid.trim();
+  const cleanTarget = sanitizeDeviceId(targetDeviceId);
+  const cleanCurrent = sanitizeDeviceId(currentDeviceId);
+  if (!cleanUid || !cleanTarget) {
+    throw new Error('Dispositivo inválido.');
+  }
+
+  try {
+    const userRows = await db
+      .select({ id: usuarios.id, deviceId: usuarios.deviceId })
+      .from(usuarios)
+      .where(eq(usuarios.uid, cleanUid))
+      .limit(1);
+
+    if (userRows.length === 0) return [];
+    const usuarioId = userRows[0].id;
+
+    await db
+      .delete(usuarioDispositivos)
+      .where(
+        and(
+          eq(usuarioDispositivos.usuarioId, usuarioId),
+          eq(usuarioDispositivos.deviceId, cleanTarget)
+        )
+      );
+
+    const remainingDevices = await listUsuarioDevicesByUid(cleanUid, cleanCurrent);
+    await db
+      .update(usuarios)
+      .set({
+        acessosCount: remainingDevices.length,
+        ...(userRows[0].deviceId === cleanTarget
+          ? { deviceId: remainingDevices[0]?.deviceId || '' }
+          : {}),
+      })
+      .where(eq(usuarios.id, usuarioId));
+
+    return remainingDevices;
+  } catch (error) {
+    console.error('Database query failed in removeUsuarioDeviceByUid:', error);
+    throw new Error('Não foi possível remover o dispositivo.', { cause: error });
   }
 }
