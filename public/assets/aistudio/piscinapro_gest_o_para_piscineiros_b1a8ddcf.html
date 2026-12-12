@@ -7769,8 +7769,8 @@
 
         doc.autoTable({
           startY: currentY,
-          head: [[catName, 'QUANTIDADE', 'UNIDADE']],
-          body: catItems.map(i => [i.name, formatOrderNumber(i.qty), formatOrderItemTotalUnit(i)]),
+          head: [[catName, 'UNIDADE']],
+          body: catItems.map(i => [i.name, formatOrderItemTotalUnit(i)]),
           theme: 'grid',
           headStyles: {
             fillColor: [7, 89, 133],
@@ -7786,8 +7786,7 @@
           },
           columnStyles: {
             0: { cellWidth: 'auto' },
-            1: { cellWidth: 35, halign: 'center', fontStyle: 'bold' },
-            2: { cellWidth: 35, halign: 'center' }
+            1: { cellWidth: 40, halign: 'center', fontStyle: 'bold' }
           },
           alternateRowStyles: {
             fillColor: [248, 250, 252]
@@ -7834,7 +7833,7 @@
         if (catItems.length > 0) {
           summary += `*${catName}:*\n`;
           catItems.forEach(i => {
-            summary += `• ${formatOrderNumber(i.qty)} ${i.name} - ${formatOrderItemTotalUnit(i)}\n`;
+            summary += `• ${i.name} - ${formatOrderItemTotalUnit(i)}\n`;
           });
           summary += `\n`;
         }
@@ -7945,17 +7944,15 @@
                 if (catItems.length === 0) return '';
                 return `
                   <div>
-                    <div class="bg-aqua-600 text-white font-bold px-3 py-1.5 rounded-t-lg text-[10px] grid grid-cols-[1fr_44px_62px] items-center gap-2">
+                    <div class="bg-aqua-600 text-white font-bold px-3 py-1.5 rounded-t-lg text-[10px] grid grid-cols-[1fr_76px] items-center gap-2">
                       <span>${cat}</span>
-                      <span class="text-center">QTD</span>
                       <span class="text-center">UNIDADE</span>
                     </div>
                     <div class="border border-t-0 border-slate-200 rounded-b-lg divide-y divide-slate-100">
                       ${catItems.map(i => `
-                        <div class="px-3 ${isFullPage ? 'py-2' : 'py-1.5'} grid grid-cols-[1fr_44px_62px] items-center gap-2">
+                        <div class="px-3 ${isFullPage ? 'py-2' : 'py-1.5'} grid grid-cols-[1fr_76px] items-center gap-2">
                           <span class="font-medium text-slate-800 truncate">${escapeHTML(i.name)}</span>
-                          <span class="font-extrabold text-aqua-800 text-center">${formatOrderNumber(i.qty)}</span>
-                          <span class="font-semibold text-slate-600 text-center">${escapeHTML(formatOrderItemTotalUnit(i))}</span>
+                          <span class="font-extrabold text-aqua-800 text-center">${escapeHTML(formatOrderItemTotalUnit(i))}</span>
                         </div>
                       `).join('')}
                     </div>
