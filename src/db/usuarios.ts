@@ -184,20 +184,27 @@ async function touchUsuarioDevice(
           ? eq(usuarioDispositivos.deviceId, deviceId)
           : eq(usuarioDispositivos.deviceFingerprint, deviceFingerprint);
 
-    const existing = await tx
+    const matches = await tx
       .select()
       .from(usuarioDispositivos)
-      .where(and(eq(usuarioDispositivos.usuarioId, usuarioId), matchCondition))
-      .limit(1);
+      .where(and(eq(usuarioDispositivos.usuarioId, usuarioId), matchCondition));
 
-    if (existing.length > 0) {
-      const current = existing[0];
+    if (matches.length > 0) {
+      const byDeviceId = deviceId ? matches.find((m) => m.deviceId === deviceId) : undefined;
+      const current = byDeviceId || matches[0];
+      const fpTakenByOther = Boolean(
+        deviceFingerprint &&
+          matches.some((m) => m.id !== current.id && m.deviceFingerprint === deviceFingerprint)
+      );
+
       await tx
         .update(usuarioDispositivos)
         .set({
           ativo: true,
           ultimoAcesso: now,
-          ...(deviceFingerprint && !current.deviceFingerprint ? { deviceFingerprint } : {}),
+          ...(deviceFingerprint && !current.deviceFingerprint && !fpTakenByOther
+            ? { deviceFingerprint }
+            : {}),
           ...(meta?.platform ? { platform } : {}),
         })
         .where(eq(usuarioDispositivos.id, current.id));

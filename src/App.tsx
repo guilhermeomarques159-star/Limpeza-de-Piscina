@@ -38,6 +38,7 @@ import {
   type SyncProviderType,
 } from './lib/cloudSyncService.ts';
 import { getPersistentDeviceIdSync, resolveDeviceIdentity } from './lib/deviceIdentity.ts';
+import { hasPreLoginLocalData, seedPreLoginLocalDataForAccount } from './lib/localMigration.ts';
 
 const APP_PATH = '/assets/aistudio/piscinapro_gest_o_para_piscineiros_b1a8ddcf.html';
 const AUTH_VERSION_KEY = 'gm_auth_build_version';
@@ -65,6 +66,13 @@ function isFirebaseAccountInvalidError(err: unknown): boolean {
   );
 }
 
+function isValidAuthenticatedUser(user: User | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isAnonymous) return false;
+  const email = typeof user.email === 'string' ? user.email.trim() : '';
+  return email.length > 0;
+}
+
 function getOrCreateDeviceId(): string {
   return getPersistentDeviceIdSync();
 }
@@ -86,14 +94,6 @@ function setSavedAuthVersion(version: string | null): void {
     }
   } catch {
     // Ignore storage write errors
-  }
-}
-
-function needsOneTimeSessionReset(): boolean {
-  try {
-    return localStorage.getItem(RESET_EPOCH_KEY) !== CURRENT_RESET_EPOCH;
-  } catch {
-    return false;
   }
 }
 
@@ -786,20 +786,27 @@ export default function App() {
         return;
       }
 
-      if (needsOneTimeSessionReset()) {
-        markOneTimeSessionResetDone();
+      if (!isValidAuthenticatedUser(user)) {
+        const wasAnonymous = Boolean(user.isAnonymous);
+        clearDriveAccessToken();
         setSavedAuthVersion(null);
         try {
           await signOut(auth);
         } catch {
-          // Ignore signOut errors during one-time reset
+          // Ignore signOut errors for anonymous/accountless sessions
         }
         setFirebaseUser(null);
         lastSyncedUidRef.current = null;
         setSyncedUser(null);
+        updateDeviceSyncState({ driveConnected: false, devices: [] });
+        if (wasAnonymous) {
+          setAuthNotice('Entre ou crie uma conta para liberar o acesso e manter seus dados salvos.');
+        }
         setAuthChecking(false);
         return;
       }
+
+      markOneTimeSessionResetDone();
 
       try {
         await user.reload();
@@ -810,15 +817,31 @@ export default function App() {
         }
       }
 
+      if (!isValidAuthenticatedUser(user)) {
+        try {
+          await signOut(auth);
+        } catch {
+          // Ignore signOut errors after reload
+        }
+        setFirebaseUser(null);
+        lastSyncedUidRef.current = null;
+        setSyncedUser(null);
+        setAuthChecking(false);
+        return;
+      }
+
       const savedVersion = getSavedAuthVersion();
       if (savedVersion !== CURRENT_BUILD_VERSION) {
         setSavedAuthVersion(CURRENT_BUILD_VERSION);
         setShowUpdateModal(true);
       }
 
-      setFirebaseUser(user);
-
       if (lastSyncedUidRef.current === user.uid && syncedUser) {
+        const migrated = seedPreLoginLocalDataForAccount(user.email || '', currentDeviceId);
+        if (migrated) {
+          updateDeviceSyncState({ offlinePending: Boolean(getPendingOfflineSyncSnapshot()) });
+        }
+        setFirebaseUser(user);
         setAuthChecking(false);
         return;
       }
@@ -826,7 +849,15 @@ export default function App() {
       try {
         setAuthError(null);
         const synced = await syncUserWithServer(user);
+        const migrated = seedPreLoginLocalDataForAccount(
+          synced.email || user.email || '',
+          currentDeviceId
+        );
+        if (migrated) {
+          updateDeviceSyncState({ offlinePending: Boolean(getPendingOfflineSyncSnapshot()) });
+        }
         lastSyncedUidRef.current = user.uid;
+        setFirebaseUser(user);
         setSyncedUser(synced);
       } catch (err: unknown) {
         if (err instanceof AccountDeletedError) {
@@ -835,10 +866,16 @@ export default function App() {
         }
         const message =
           err instanceof Error ? err.message : 'Não foi possível registrar seu acesso.';
+        const fallbackEmail = (user.email || '').trim().toLowerCase();
+        const migrated = seedPreLoginLocalDataForAccount(fallbackEmail, currentDeviceId);
+        if (migrated) {
+          updateDeviceSyncState({ offlinePending: Boolean(getPendingOfflineSyncSnapshot()) });
+        }
+        setFirebaseUser(user);
         // Keep app usable even if sync momentarily failed, with non-admin fallback until verified
         setSyncedUser({
           nome: (user.displayName || '').trim(),
-          email: (user.email || '').trim().toLowerCase(),
+          email: fallbackEmail,
           ultimo_login: new Date().toISOString(),
           isAdmin: false,
         });
@@ -1924,11 +1961,27 @@ export default function App() {
     try {
       const credential = await signInWithPopup(auth, googleAuthProvider);
       if (credential.user) {
+        if (!isValidAuthenticatedUser(credential.user)) {
+          try {
+            await signOut(auth);
+          } catch {
+            // Ignore signOut error
+          }
+          setAuthError('Sua conta precisa ter um e-mail válido para continuar.');
+          return;
+        }
         markOneTimeSessionResetDone();
         setSavedAuthVersion(CURRENT_BUILD_VERSION);
         setShowUpdateModal(false);
         try {
           const synced = await syncUserWithServer(credential.user, trimmedName);
+          const migrated = seedPreLoginLocalDataForAccount(
+            synced.email || credential.user.email || '',
+            currentDeviceId
+          );
+          if (migrated) {
+            updateDeviceSyncState({ offlinePending: Boolean(getPendingOfflineSyncSnapshot()) });
+          }
           lastSyncedUidRef.current = credential.user.uid;
           setFirebaseUser(credential.user);
           setSyncedUser(synced);
@@ -1939,10 +1992,15 @@ export default function App() {
           }
           const message =
             syncErr instanceof Error ? syncErr.message : 'Não foi possível registrar seu acesso.';
+          const fallbackEmail = (credential.user.email || '').trim().toLowerCase();
+          const migrated = seedPreLoginLocalDataForAccount(fallbackEmail, currentDeviceId);
+          if (migrated) {
+            updateDeviceSyncState({ offlinePending: Boolean(getPendingOfflineSyncSnapshot()) });
+          }
           setFirebaseUser(credential.user);
           setSyncedUser({
             nome: trimmedName || (credential.user.displayName || '').trim(),
-            email: (credential.user.email || '').trim().toLowerCase(),
+            email: fallbackEmail,
             ultimo_login: new Date().toISOString(),
             isAdmin: false,
           });
@@ -2147,7 +2205,7 @@ export default function App() {
     );
   }
 
-  if (!firebaseUser) {
+  if (!firebaseUser || !isValidAuthenticatedUser(firebaseUser)) {
     return (
       <>
         <LoginScreen
@@ -2159,6 +2217,7 @@ export default function App() {
           isLoading={authBusy}
           error={authError}
           notice={authNotice}
+          hasLocalDataToMigrate={hasPreLoginLocalData()}
         />
         {installGuideModal}
       </>

@@ -11,6 +11,7 @@ interface LoginScreenProps {
   isLoading: boolean;
   error: string | null;
   notice?: string | null;
+  hasLocalDataToMigrate?: boolean;
 }
 
 export function LoginScreen({
@@ -22,6 +23,7 @@ export function LoginScreen({
   isLoading,
   error,
   notice,
+  hasLocalDataToMigrate,
 }: LoginScreenProps) {
   const installLabel = isIos
     ? 'Ver como instalar (iOS)'
@@ -63,7 +65,7 @@ export function LoginScreen({
               G.M Piscinas <span className="text-[#0a7396] dark:text-[#38bdf8]">Pro</span>
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-              Entre com sua conta Google para acessar clientes, roteiro, pedidos e orçamentos em PDF.
+              Entre ou crie sua conta com o Google para acessar clientes, roteiro, pedidos e orçamentos em PDF.
             </p>
           </div>
         </div>
@@ -75,6 +77,15 @@ export function LoginScreen({
               className="p-3.5 rounded-2xl bg-[#e6f4f9] dark:bg-[#113548]/60 border border-[#0a7396]/30 dark:border-[#1f5c7a] text-xs sm:text-sm font-medium text-[#0a4f68] dark:text-[#bae6fd] text-center"
             >
               {notice}
+            </div>
+          )}
+
+          {hasLocalDataToMigrate && !error && (
+            <div
+              role="status"
+              className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs sm:text-sm font-medium text-emerald-800 dark:text-emerald-200 text-center"
+            >
+              Encontramos dados salvos localmente neste dispositivo. Eles serão vinculados à sua conta automaticamente após você entrar.
             </div>
           )}
 
@@ -123,7 +134,7 @@ export function LoginScreen({
             ) : (
               <>
                 <LogIn className="w-5 h-5 shrink-0 text-white dark:text-[#38bdf8]" />
-                <span>Entrar com Google</span>
+                <span>Entrar ou criar conta com Google</span>
               </>
             )}
           </button>

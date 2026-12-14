@@ -1788,6 +1788,13 @@
     ];
     const LOCAL_WORKING_STATE_KEY = 'gm_local_working_state_v1';
     const HAS_PARENT_SHELL = Boolean(window.parent && window.parent !== window);
+    if (!HAS_PARENT_SHELL) {
+      try {
+        window.location.replace('/');
+      } catch {
+        window.location.href = '/';
+      }
+    }
     const pendingCloudRequests = new Map();
     let appDataSaveTimer = null;
     let deviceSyncPushTimer = null;
@@ -2169,8 +2176,7 @@
       try {
         savedTheme = localStorage.getItem(THEME_PREF_KEY) || 'system';
         if (HAS_PARENT_SHELL) {
-          // Cloud PostgreSQL is the primary source of truth when authenticated
-          localStorage.removeItem(STORAGE_KEY);
+          // Parent shell handles migrating and clearing STORAGE_KEY upon login
           const initial = getDefaultState();
           initial.theme = savedTheme;
           initial.hideMonthlyForecast = Boolean(savedHideForecast);
@@ -2511,7 +2517,7 @@
           {
             snapshot: buildDeviceSyncSnapshot(),
             hasPendingChanges: true,
-            source: 'open'
+            source: 'manual'
           },
           30000
         );
@@ -3212,6 +3218,12 @@
       const container = document.getElementById('app-content');
       if (typeof window.__resetElasticScroll === 'function') {
         window.__resetElasticScroll(container);
+      }
+
+      if (!HAS_PARENT_SHELL || !appAuthState.user) {
+        container.innerHTML = renderCloudLoadingScreen();
+        lucide.createIcons({ root: container });
+        return;
       }
 
       if (HAS_PARENT_SHELL && cloudSyncState.initialLoading && activeTab !== 'opcoes' && activeTab !== 'admin') {
@@ -7766,11 +7778,14 @@
       categoriesOrder.forEach(catName => {
         const catItems = items.filter(i => i.category === catName);
         if (catItems.length === 0) return;
+        const isOtherMaterials = catName === 'OUTROS MATERIAIS';
 
         doc.autoTable({
           startY: currentY,
-          head: [[catName, 'UNIDADE']],
-          body: catItems.map(i => [i.name, formatOrderItemTotalUnit(i)]),
+          head: isOtherMaterials ? [[catName, 'UNIDADE']] : [[catName, 'QUANTIDADE', 'UNIDADE']],
+          body: isOtherMaterials
+            ? catItems.map(i => [i.name, formatOrderItemTotalUnit(i)])
+            : catItems.map(i => [i.name, formatOrderNumber(i.qty), formatOrderItemTotalUnit(i)]),
           theme: 'grid',
           headStyles: {
             fillColor: [7, 89, 133],
@@ -7784,10 +7799,16 @@
             textColor: [15, 23, 42],
             cellPadding: 3.2
           },
-          columnStyles: {
-            0: { cellWidth: 'auto' },
-            1: { cellWidth: 40, halign: 'center', fontStyle: 'bold' }
-          },
+          columnStyles: isOtherMaterials
+            ? {
+                0: { cellWidth: 'auto' },
+                1: { cellWidth: 35, halign: 'center', fontStyle: 'bold' }
+              }
+            : {
+                0: { cellWidth: 'auto' },
+                1: { cellWidth: 35, halign: 'center', fontStyle: 'bold' },
+                2: { cellWidth: 35, halign: 'center' }
+              },
           alternateRowStyles: {
             fillColor: [248, 250, 252]
           },
@@ -7833,7 +7854,9 @@
         if (catItems.length > 0) {
           summary += `*${catName}:*\n`;
           catItems.forEach(i => {
-            summary += `• ${i.name} - ${formatOrderItemTotalUnit(i)}\n`;
+            summary += catName === 'OUTROS MATERIAIS'
+              ? `• ${i.name} - ${formatOrderItemTotalUnit(i)}\n`
+              : `• ${formatOrderNumber(i.qty)} ${i.name} - ${formatOrderItemTotalUnit(i)}\n`;
           });
           summary += `\n`;
         }
@@ -7942,17 +7965,20 @@
               ${categoriesOrder.map(cat => {
                 const catItems = items.filter(i => i.category === cat);
                 if (catItems.length === 0) return '';
+                const isOtherMaterials = cat === 'OUTROS MATERIAIS';
                 return `
                   <div>
-                    <div class="bg-aqua-600 text-white font-bold px-3 py-1.5 rounded-t-lg text-[10px] grid grid-cols-[1fr_76px] items-center gap-2">
+                    <div class="bg-aqua-600 text-white font-bold px-3 py-1.5 rounded-t-lg text-[10px] ${isOtherMaterials ? 'grid grid-cols-[1fr_76px]' : 'grid grid-cols-[1fr_44px_62px]'} items-center gap-2">
                       <span>${cat}</span>
+                      ${isOtherMaterials ? '' : '<span class="text-center">QTD</span>'}
                       <span class="text-center">UNIDADE</span>
                     </div>
                     <div class="border border-t-0 border-slate-200 rounded-b-lg divide-y divide-slate-100">
                       ${catItems.map(i => `
-                        <div class="px-3 ${isFullPage ? 'py-2' : 'py-1.5'} grid grid-cols-[1fr_76px] items-center gap-2">
+                        <div class="px-3 ${isFullPage ? 'py-2' : 'py-1.5'} ${isOtherMaterials ? 'grid grid-cols-[1fr_76px]' : 'grid grid-cols-[1fr_44px_62px]'} items-center gap-2">
                           <span class="font-medium text-slate-800 truncate">${escapeHTML(i.name)}</span>
-                          <span class="font-extrabold text-aqua-800 text-center">${escapeHTML(formatOrderItemTotalUnit(i))}</span>
+                          ${isOtherMaterials ? '' : `<span class="font-extrabold text-aqua-800 text-center">${formatOrderNumber(i.qty)}</span>`}
+                          <span class="${isOtherMaterials ? 'font-extrabold text-aqua-800' : 'font-semibold text-slate-600'} text-center">${escapeHTML(formatOrderItemTotalUnit(i))}</span>
                         </div>
                       `).join('')}
                     </div>
@@ -13402,13 +13428,18 @@
       } else {
         window.addEventListener('resize', updateNavHitAreas);
       }
+      if (!HAS_PARENT_SHELL) {
+        try {
+          window.location.replace('/');
+        } catch {
+          window.location.href = '/';
+        }
+        return;
+      }
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'GM_IFRAME_READY' }, window.location.origin);
       }
       switchTab('inicial');
-      if (!HAS_PARENT_SHELL) {
-        checkAndShowWelcomeModal();
-      }
       refreshWhatsAppServerStatus().then(() => checkScheduledReminders());
       setInterval(checkDateRollover, 30000);
       document.addEventListener('visibilitychange', () => {

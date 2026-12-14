@@ -40,6 +40,16 @@ export const requireAuth = async (
 
   try {
     const decodedToken = await adminAuth.verifyIdToken(token);
+    const signInProvider = String(decodedToken.firebase?.sign_in_provider || '').toLowerCase();
+    const tokenEmail = typeof decodedToken.email === 'string' ? decodedToken.email.trim() : '';
+    if (signInProvider === 'anonymous' || !tokenEmail) {
+      res.status(401).json({
+        ok: false,
+        code: 'ACCOUNT_REQUIRED',
+        error: 'Entre ou crie uma conta com e-mail válido para acessar o aplicativo.',
+      });
+      return;
+    }
     const blocked = await isTokenBlockedByAccountDeletion(
       decodedToken.uid,
       typeof decodedToken.auth_time === 'number' ? decodedToken.auth_time : undefined,
