@@ -77,6 +77,8 @@ export interface CloudSyncReminderSettingsData {
 export interface CloudSyncAppExtras {
   reminderLogs?: Array<Record<string, unknown>>;
   reminderLogsUpdatedAt?: string;
+  stockItems?: Array<Record<string, unknown>>;
+  stockItemsUpdatedAt?: string;
   updatedAt?: string;
 }
 
@@ -482,6 +484,20 @@ export function normalizeSnapshot(
                   ),
                 }
               : {}),
+            ...(Array.isArray((obj.appExtras as Record<string, unknown>).stockItems)
+              ? {
+                  stockItems: (obj.appExtras as Record<string, unknown>)
+                    .stockItems as Array<Record<string, unknown>>,
+                }
+              : {}),
+            ...(typeof (obj.appExtras as Record<string, unknown>).stockItemsUpdatedAt === 'string'
+              ? {
+                  stockItemsUpdatedAt: clampIso(
+                    (obj.appExtras as Record<string, unknown>).stockItemsUpdatedAt as string,
+                    ''
+                  ),
+                }
+              : {}),
             ...(typeof (obj.appExtras as Record<string, unknown>).updatedAt === 'string'
               ? {
                   updatedAt: clampIso(
@@ -831,10 +847,36 @@ export function mergeCloudSnapshotsByTimestamp(
     }
 
     const maxLogsTs = Math.max(lLogsTs, rLogsTs);
+
+    const lStockTs = parseTimestampMs(
+      typeof lEx.stockItemsUpdatedAt === 'string' ? lEx.stockItemsUpdatedAt : ''
+    );
+    const rStockTs = parseTimestampMs(
+      typeof rEx.stockItemsUpdatedAt === 'string' ? rEx.stockItemsUpdatedAt : ''
+    );
+    const lStock = Array.isArray(lEx.stockItems) ? lEx.stockItems : null;
+    const rStock = Array.isArray(rEx.stockItems) ? rEx.stockItems : null;
+
+    let mergedStock: Array<Record<string, unknown>> | undefined;
+    if (rStockTs > lStockTs && rStock) {
+      mergedStock = rStock;
+    } else if (lStockTs > rStockTs && lStock) {
+      mergedStock = lStock;
+    } else if (rStock && (!lStock || lStock.length === 0)) {
+      mergedStock = rStock;
+    } else if (lStock) {
+      mergedStock = lStock;
+    } else if (rStock) {
+      mergedStock = rStock;
+    }
+
+    const maxStockTs = Math.max(lStockTs, rStockTs);
     mergedAppExtras = {
       reminderLogs: mergedLogs,
       ...(maxLogsTs > 0 ? { reminderLogsUpdatedAt: new Date(maxLogsTs).toISOString() } : {}),
-      updatedAt: new Date(Math.max(maxLogsTs, Date.now())).toISOString(),
+      ...(mergedStock ? { stockItems: mergedStock } : {}),
+      ...(maxStockTs > 0 ? { stockItemsUpdatedAt: new Date(maxStockTs).toISOString() } : {}),
+      updatedAt: new Date(Math.max(maxLogsTs, maxStockTs, Date.now())).toISOString(),
     };
   }
 

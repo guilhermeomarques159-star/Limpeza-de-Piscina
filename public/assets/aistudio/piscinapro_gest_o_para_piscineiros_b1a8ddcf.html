@@ -1916,8 +1916,13 @@
         deletedClientKeys: {},
         reminderLogs: [],
         reminderLogsUpdatedAt: '',
+        stockItems: [],
+        stockItemsUpdatedAt: '',
         currentOrder: {
           type: 'cliente', // 'cliente' or 'loja'
+          listType: '', // '' | 'Produtos' | 'Estoque'
+          stockPaymentDate: '',
+          stockSaleQuantities: {}, // { stockId: number }
           clientId: '',
           customClientName: '',
           quantities: {}, // { prodId: number }
@@ -2029,6 +2034,21 @@
       return normalized;
     }
 
+    function normalizeStockItem(item, index = 0) {
+      if (!item || typeof item !== 'object') return null;
+      const name = String(item.name || '').trim();
+      if (!name) return null;
+      const qty = Math.max(0, Number(item.qty) || 0);
+      const price = Math.max(0, Number(item.price) || 0);
+      return {
+        id: String(item.id || ('stk_' + Date.now() + '_' + index)),
+        name,
+        qty: Math.round(qty * 100) / 100,
+        price: Math.round(price * 100) / 100,
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : ''
+      };
+    }
+
     function normalizeStateWithDefaults(parsed, overrideClients = null) {
       const def = getDefaultState();
       const safeParsed = parsed && typeof parsed === 'object' ? parsed : {};
@@ -2040,6 +2060,9 @@
       const normalizedClients = sourceClients
         .map(normalizeClientItem)
         .filter(Boolean);
+      const normalizedStockItems = Array.isArray(safeParsed.stockItems)
+        ? safeParsed.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean)
+        : [];
 
       const mergedReminderSettings = normalizeReminderSettingsObject(safeParsed.reminderSettings || {});
       const localTemplatePref = activeReminderScopeEmail
@@ -2052,14 +2075,25 @@
       const parsedDeleted = (safeParsed.deletedClientKeys && typeof safeParsed.deletedClientKeys === 'object' && !Array.isArray(safeParsed.deletedClientKeys))
         ? safeParsed.deletedClientKeys
         : {};
+      const parsedOrder = (safeParsed.currentOrder && typeof safeParsed.currentOrder === 'object') ? safeParsed.currentOrder : {};
       return {
         ...def,
         ...safeParsed,
         clients: normalizedClients,
+        stockItems: normalizedStockItems,
+        stockItemsUpdatedAt: typeof safeParsed.stockItemsUpdatedAt === 'string' ? safeParsed.stockItemsUpdatedAt : '',
         deletedClientKeys: { ...parsedDeleted },
         company: { ...def.company, ...(safeParsed.company || {}) },
         reminderSettings: effectiveReminderSettings,
-        currentOrder: { ...def.currentOrder, ...(safeParsed.currentOrder || {}) },
+        currentOrder: {
+          ...def.currentOrder,
+          ...parsedOrder,
+          listType: parsedOrder.listType === 'Produtos' || parsedOrder.listType === 'Estoque' ? parsedOrder.listType : '',
+          stockPaymentDate: typeof parsedOrder.stockPaymentDate === 'string' ? parsedOrder.stockPaymentDate : '',
+          stockSaleQuantities: (parsedOrder.stockSaleQuantities && typeof parsedOrder.stockSaleQuantities === 'object' && !Array.isArray(parsedOrder.stockSaleQuantities))
+            ? { ...parsedOrder.stockSaleQuantities }
+            : {}
+        },
         routePlanner: {
           statuses: (parsedRoute.statuses && typeof parsedRoute.statuses === 'object') ? parsedRoute.statuses : {},
           customNeighborhoods: (parsedRoute.customNeighborhoods && typeof parsedRoute.customNeighborhoods === 'object') ? parsedRoute.customNeighborhoods : {},
@@ -2298,6 +2332,8 @@
         appExtras: {
           reminderLogs: Array.isArray(state.reminderLogs) ? state.reminderLogs : [],
           reminderLogsUpdatedAt: typeof state.reminderLogsUpdatedAt === 'string' ? state.reminderLogsUpdatedAt : '',
+          stockItems: Array.isArray(state.stockItems) ? state.stockItems : [],
+          stockItemsUpdatedAt: typeof state.stockItemsUpdatedAt === 'string' ? state.stockItemsUpdatedAt : '',
           updatedAt: nowIso
         }
       };
@@ -2509,6 +2545,23 @@
           typeof appDataRaw?.reminderLogsUpdatedAt === 'string'
             ? appDataRaw.reminderLogsUpdatedAt
             : (state.reminderLogsUpdatedAt || '');
+      }
+
+      const localStockTs = parseReminderTemplateTimestampMs(state.stockItemsUpdatedAt);
+      const remoteStockTs = parseReminderTemplateTimestampMs(appDataRaw?.stockItemsUpdatedAt);
+      if (localStockTs > remoteStockTs && Array.isArray(state.stockItems)) {
+        merged.stockItems = state.stockItems;
+        merged.stockItemsUpdatedAt = state.stockItemsUpdatedAt;
+      } else {
+        if (Array.isArray(appDataRaw?.stockItems)) {
+          merged.stockItems = appDataRaw.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean);
+        } else if (Array.isArray(state.stockItems) && state.stockItems.length > 0 && !remoteStockTs) {
+          merged.stockItems = state.stockItems;
+        }
+        merged.stockItemsUpdatedAt =
+          typeof appDataRaw?.stockItemsUpdatedAt === 'string'
+            ? appDataRaw.stockItemsUpdatedAt
+            : (state.stockItemsUpdatedAt || '');
       }
 
       state = merged;
@@ -3106,7 +3159,8 @@
         return acc + (arr || []).reduce((s, item) => s + (item.name && item.name.trim() ? (Number(item.qty) || 0) : 0), 0);
       }, 0);
       const customCount = (state.currentOrder.customItems || []).reduce((acc, item) => acc + (Number(item.qty) || 0), 0);
-      const totalItems = stdCount + catCustomCount + customCount;
+      const stockSaleCount = Object.values(state.currentOrder.stockSaleQuantities || {}).reduce((acc, q) => acc + (Number(q) || 0), 0);
+      const totalItems = stdCount + catCustomCount + customCount + stockSaleCount;
       const cartBadge = document.getElementById('nav-badge-cart');
       if (totalItems > 0) {
         cartBadge.classList.remove('hidden');
@@ -7220,6 +7274,164 @@
       `;
     }
 
+    function buildStockSectionsHTML() {
+      const order = state.currentOrder;
+      const clientName = getCurrentOrderClientName();
+      const stockItems = Array.isArray(state.stockItems) ? state.stockItems : [];
+      const saleQuantities = (order.stockSaleQuantities && typeof order.stockSaleQuantities === 'object')
+        ? order.stockSaleQuantities
+        : {};
+      const paymentDateBR = order.stockPaymentDate ? formatDateBR(order.stockPaymentDate) : '';
+
+      const selectedStockItems = [];
+      let totalReceiving = 0;
+
+      stockItems.forEach(item => {
+        const availableQty = Math.max(0, Number(item.qty) || 0);
+        const rawSale = Math.max(0, Number(saleQuantities[item.id] || 0));
+        const saleQty = Math.min(availableQty, rawSale);
+        if (saleQty > 0) {
+          const price = Math.max(0, Number(item.price) || 0);
+          const lineTotal = Math.round(saleQty * price * 100) / 100;
+          totalReceiving = Math.round((totalReceiving + lineTotal) * 100) / 100;
+          selectedStockItems.push({
+            id: item.id,
+            name: item.name,
+            availableQty,
+            saleQty,
+            price,
+            lineTotal
+          });
+        }
+      });
+
+      return `
+        <div class="space-y-5">
+          <!-- Stock Inventory Card -->
+          <div class="bg-white rounded-[26px] border border-slate-200/70 shadow-card overflow-hidden">
+            <div class="px-4 py-3.5 bg-[#eaf5f8] border-b border-slate-200/60 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center shadow-xs shrink-0">
+                  <i data-lucide="package" class="w-4.5 h-4.5 stroke-[2.5]"></i>
+                </div>
+                <h3 class="font-display font-extrabold text-sm text-[#0f2530] tracking-wide uppercase truncate">Estoque</h3>
+              </div>
+              <button type="button" onclick="openAddStockItemModal()"
+                class="px-3.5 py-2 rounded-xl bg-aqua-600 hover:bg-aqua-700 text-white font-bold text-xs shadow-xs active:scale-95 transition inline-flex items-center gap-1.5 shrink-0">
+                <i data-lucide="plus" class="w-3.5 h-3.5 stroke-[2.8]"></i>
+                <span>Adicionar Item</span>
+              </button>
+            </div>
+
+            ${stockItems.length === 0 ? `
+              <div class="p-6 text-center space-y-1.5">
+                <p class="font-bold text-sm text-[#0f2530]">Nenhum item no estoque</p>
+                <p class="text-xs text-slate-500">Toque em <strong>Adicionar Item</strong> para informar o produto, quantidade e preço.</p>
+              </div>
+            ` : `
+              <div class="divide-y divide-slate-100">
+                ${stockItems.map(item => {
+                  const availableQty = Math.max(0, Number(item.qty) || 0);
+                  const saleQty = Math.min(availableQty, Math.max(0, Number(saleQuantities[item.id] || 0)));
+                  const unitPrice = Math.max(0, Number(item.price) || 0);
+                  return `
+                    <div class="px-4 py-3 flex items-center justify-between gap-3 ${saleQty > 0 ? 'bg-[#f2f9fb]' : ''}">
+                      <div class="min-w-0 flex-1">
+                        <p class="font-bold text-sm ${saleQty > 0 ? 'text-[#0a7396]' : 'text-[#0f2530]'} truncate">${escapeHTML(item.name)}</p>
+                        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
+                          <span>Qtd: <strong class="${availableQty > 0 ? 'text-[#0f2530]' : 'text-red-500'}">${formatOrderNumber(availableQty)}</strong></span>
+                          <span>•</span>
+                          <span class="font-bold text-[#0a7396]">${formatCurrency(unitPrice)}</span>
+                        </div>
+                      </div>
+
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="changeStockSaleQty('${item.id}', -1)" ${saleQty <= 0 ? 'disabled' : ''}
+                          class="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-95 flex items-center justify-center text-slate-700 font-bold ${saleQty <= 0 ? 'opacity-40 cursor-not-allowed' : ''}">
+                          <i data-lucide="minus" class="w-4 h-4"></i>
+                        </button>
+                        <span aria-label="Quantidade de saída" class="w-11 h-9 inline-flex items-center justify-center text-center rounded-xl border ${saleQty > 0 ? 'border-[#0a7396] bg-white text-[#0a7396] font-extrabold' : 'border-slate-200 bg-white text-slate-700 font-bold'} text-sm select-none pointer-events-none">${formatOrderNumber(saleQty)}</span>
+                        <button type="button" onclick="changeStockSaleQty('${item.id}', 1)" ${saleQty >= availableQty ? 'disabled' : ''}
+                          class="w-9 h-9 rounded-xl bg-aqua-600 hover:bg-aqua-700 active:scale-95 transition flex items-center justify-center text-white font-bold shadow-xs ${saleQty >= availableQty ? 'opacity-40 cursor-not-allowed' : ''}">
+                          <i data-lucide="plus" class="w-4 h-4 stroke-[2.6]"></i>
+                        </button>
+                        <button type="button" onclick="openDeleteStockItemModal('${item.id}')" title="Excluir item do estoque" aria-label="Excluir item do estoque"
+                          class="p-2 text-red-500 hover:bg-red-50 rounded-xl transition shrink-0">
+                          <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- Summary & Receiving Card -->
+          <div class="bg-white rounded-[26px] p-5 border border-slate-200/80 shadow-soft space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="font-display font-bold text-base text-[#0f2530]">Resumo do Pedido</h3>
+              </div>
+              <span id="order-summary-client-badge" class="px-3 py-1 rounded-full text-xs font-bold ${clientName ? 'bg-[#eaf5f8] text-[#0a7396]' : 'bg-amber-50 text-amber-700 border border-amber-200'} truncate max-w-full sm:max-w-[55%]">
+                ${clientName ? `Cliente: ${escapeHTML(clientName)}` : 'Cliente não informado'}
+              </span>
+            </div>
+
+            ${paymentDateBR ? `
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                <span class="px-2.5 py-1 rounded-lg bg-[#eaf5f8] text-[#084b63] font-bold">Data de Pagamento: ${escapeHTML(paymentDateBR)}</span>
+              </div>
+            ` : ''}
+
+            ${selectedStockItems.length > 0 ? `
+              <div class="bg-[#f4f7f8] rounded-2xl p-3 space-y-1.5 max-h-44 overflow-y-auto border border-slate-200/60">
+                ${selectedStockItems.map(s => `
+                  <div class="flex items-center justify-between gap-2 text-xs py-1 border-b border-slate-200/60 last:border-0">
+                    <span class="text-[#0f2530] font-medium truncate">${formatOrderNumber(s.saleQty)}x ${escapeHTML(s.name)} <span class="text-[10px] text-slate-400">(${formatCurrency(s.price)})</span></span>
+                    <span class="font-extrabold text-[#0a7396] shrink-0">${formatCurrency(s.lineTotal)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <p class="text-xs text-slate-400 text-center py-2">Selecione acima a quantidade dos produtos do estoque para gerar o PDF.</p>
+            `}
+
+            <div class="px-3.5 py-3 rounded-2xl bg-sky-50/70 border border-sky-100 flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-[#084b63] uppercase">Valor de Recebimento</span>
+              <span class="text-base font-extrabold text-[#084b63]">${formatCurrency(totalReceiving)}</span>
+            </div>
+
+            <button type="button" onclick="generateStockPDF()" class="w-full py-4 px-5 rounded-2xl bg-aqua-600 hover:bg-aqua-700 text-white border border-[#075975] font-display font-extrabold text-sm sm:text-base shadow-card active:scale-[0.99] transition flex items-center justify-center gap-2.5">
+              <i data-lucide="file-text" class="w-5 h-5 text-white stroke-[2.5]"></i>
+              <span>GERAR PEDIDO EM PDF</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildOrderListContainerHTML() {
+      const listType = (state.currentOrder && state.currentOrder.listType) || '';
+      if (listType === 'Produtos') {
+        return buildOrderSectionsHTML();
+      }
+      if (listType === 'Estoque') {
+        return buildStockSectionsHTML();
+      }
+      return `
+        <div class="bg-white rounded-[26px] p-6 border border-dashed border-slate-300 shadow-card text-center space-y-2.5">
+          <div class="w-11 h-11 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center mx-auto">
+            <i data-lucide="list-checks" class="w-5 h-5 stroke-[2.3]"></i>
+          </div>
+          <h3 class="font-display font-bold text-sm sm:text-base text-[#0f2530]">Escolha uma Lista</h3>
+          <p class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+            Selecione uma opção obrigatória na lista acima (<strong>Produtos</strong> ou <strong>Estoque</strong>) para continuar.
+          </p>
+        </div>
+      `;
+    }
+
     function getClientsSortedAlphabetically() {
       return [...(state.clients || [])].sort((a, b) =>
         String((a && a.name) || '').trim().localeCompare(
@@ -7284,13 +7496,46 @@
                   class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
               </div>
             </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label for="order-list-type" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lista <span class="text-red-500">*</span></label>
+                <select id="order-list-type" required onchange="selectOrderListType(this.value)"
+                  class="w-full h-[44px] min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
+                  <option value="">Escolha uma opção...</option>
+                  <option value="Produtos" ${order.listType === 'Produtos' ? 'selected' : ''}>Produtos</option>
+                  <option value="Estoque" ${order.listType === 'Estoque' ? 'selected' : ''}>Estoque</option>
+                </select>
+              </div>
+              ${order.listType === 'Estoque' ? `
+                <div class="min-w-0">
+                  <label for="order-stock-payment-date" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Data de Pagamento</label>
+                  <input type="date" id="order-stock-payment-date" value="${escapeHTML(order.stockPaymentDate || '')}"
+                    onchange="updateOrderStockPaymentDate(this.value)"
+                    class="w-full min-w-0 max-w-full h-[44px] min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none" />
+                </div>
+              ` : ''}
+            </div>
           </div>
 
           <div id="order-sections-container">
-            ${buildOrderSectionsHTML()}
+            ${buildOrderListContainerHTML()}
           </div>
         </div>
       `;
+    }
+
+    function selectOrderListType(listType) {
+      const normalized = (listType === 'Produtos' || listType === 'Estoque') ? listType : '';
+      state.currentOrder.listType = normalized;
+      saveState({ markPending: false });
+      renderCurrentView();
+    }
+
+    function updateOrderStockPaymentDate(val) {
+      state.currentOrder.stockPaymentDate = String(val || '').trim();
+      saveState({ markPending: false });
+      renderCurrentView();
     }
 
     function setOrderType(type) {
@@ -7332,8 +7577,8 @@
       const hasClientNow = Boolean(resolved);
       const sectionsContainer = document.getElementById('order-sections-container');
 
-      if (sectionsContainer && hadClientBefore !== hasClientNow) {
-        sectionsContainer.innerHTML = buildOrderSectionsHTML();
+      if (sectionsContainer && state.currentOrder.listType === 'Produtos' && hadClientBefore !== hasClientNow) {
+        sectionsContainer.innerHTML = buildOrderListContainerHTML();
         if (typeof lucide !== 'undefined' && lucide.createIcons) {
           lucide.createIcons({ root: sectionsContainer });
         }
@@ -7342,14 +7587,174 @@
         if (badge) {
           if (resolved) {
             badge.textContent = `Cliente: ${resolved}`;
-            badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-[#eaf5f8] text-[#0a7396] truncate max-w-[55%]';
+            badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-[#eaf5f8] text-[#0a7396] truncate max-w-full sm:max-w-[55%]';
           } else {
             badge.textContent = 'Cliente não informado';
-            badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 truncate max-w-[55%]';
+            badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 truncate max-w-full sm:max-w-[55%]';
           }
         }
       }
       syncResetOrderButtonState();
+    }
+
+    function openAddStockItemModal() {
+      openModal(`
+        <form onsubmit="saveNewStockItem(event)" class="p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
+                <i data-lucide="package-plus" class="w-5 h-5 stroke-[2.3]"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-extrabold text-base text-[#0f2530]">Adicionar ao Estoque</h3>
+                <p class="text-xs text-slate-500">Informe produto, quantidade e preço</p>
+              </div>
+            </div>
+            <button type="button" onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="Fechar">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label for="stock-item-name" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Produto <span class="text-red-500">*</span></label>
+              <input type="text" id="stock-item-name" required placeholder="Ex: Cloro, Algicida..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:ring-2 focus:ring-[#0a7396] outline-none" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="stock-item-qty" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Quantidade <span class="text-red-500">*</span></label>
+                <input type="number" id="stock-item-qty" required min="1" step="any" value="1"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#0f2530] focus:ring-2 focus:ring-[#0a7396] outline-none" />
+              </div>
+              <div>
+                <label for="stock-item-price" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Preço (R$) <span class="text-red-500">*</span></label>
+                <input type="text" id="stock-item-price" required inputmode="decimal" placeholder="0,00"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-[#084b63] focus:ring-2 focus:ring-[#0a7396] outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <button type="submit" class="w-full py-3.5 px-4 rounded-xl font-bold text-sm text-white bg-aqua-600 hover:bg-aqua-700 shadow-xs active:scale-[0.98] transition">
+              Salvar no Estoque
+            </button>
+            <button type="button" onclick="closeModal()" class="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-slate-500 hover:bg-slate-100 transition">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      `);
+      setTimeout(() => {
+        const inp = document.getElementById('stock-item-name');
+        if (inp) inp.focus();
+      }, 60);
+    }
+
+    function saveNewStockItem(event) {
+      if (event) event.preventDefault();
+      const nameInput = document.getElementById('stock-item-name');
+      const qtyInput = document.getElementById('stock-item-qty');
+      const priceInput = document.getElementById('stock-item-price');
+
+      const name = String(nameInput ? nameInput.value : '').trim();
+      const qty = parseBudgetNumber(qtyInput ? qtyInput.value : 0);
+      const price = parseBudgetNumber(priceInput ? priceInput.value : 0);
+
+      if (!name) {
+        showToast('Informe o nome do produto.', 'error');
+        if (nameInput) nameInput.focus();
+        return;
+      }
+      if (qty <= 0) {
+        showToast('Informe uma quantidade maior que zero.', 'error');
+        if (qtyInput) qtyInput.focus();
+        return;
+      }
+
+      if (!Array.isArray(state.stockItems)) state.stockItems = [];
+      const nowIso = new Date().toISOString();
+      state.stockItems.push({
+        id: 'stk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name,
+        qty: Math.round(qty * 100) / 100,
+        price: Math.round(price * 100) / 100,
+        updatedAt: nowIso
+      });
+      state.stockItemsUpdatedAt = nowIso;
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Item adicionado ao estoque!');
+    }
+
+    function changeStockSaleQty(stockId, delta) {
+      const stockItem = (state.stockItems || []).find(i => String(i.id) === String(stockId));
+      if (!stockItem) return;
+      const maxQty = Math.max(0, Number(stockItem.qty) || 0);
+      if (!state.currentOrder.stockSaleQuantities || typeof state.currentOrder.stockSaleQuantities !== 'object') {
+        state.currentOrder.stockSaleQuantities = {};
+      }
+      const current = Math.max(0, Number(state.currentOrder.stockSaleQuantities[stockId] || 0));
+      const next = Math.min(maxQty, Math.max(0, Math.round((current + delta) * 100) / 100));
+      if (next <= 0) {
+        delete state.currentOrder.stockSaleQuantities[stockId];
+      } else {
+        state.currentOrder.stockSaleQuantities[stockId] = next;
+      }
+      saveState({ markPending: false });
+      renderCurrentView();
+    }
+
+    function openDeleteStockItemModal(stockId) {
+      const stockItem = (state.stockItems || []).find(i => String(i.id) === String(stockId));
+      if (!stockItem) return;
+      openModal(`
+        <div class="p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <i data-lucide="trash-2" class="w-5 h-5 stroke-[2.3]"></i>
+              </div>
+              <div>
+                <h3 class="font-display font-extrabold text-base text-[#0f2530]">Excluir do estoque?</h3>
+                <p class="text-xs text-slate-500">${escapeHTML(stockItem.name)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="Fechar">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Tem certeza que deseja excluir <strong>${escapeHTML(stockItem.name)}</strong> do seu estoque?
+          </p>
+
+          <div class="space-y-2 pt-1">
+            <button type="button" onclick="confirmDeleteStockItem('${escapeHTML(String(stockItem.id))}')"
+              class="w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm text-white bg-red-600 hover:bg-red-700 shadow-xs active:scale-[0.98] transition">
+              Sim, excluir item
+            </button>
+            <button type="button" onclick="closeModal()"
+              class="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-slate-500 hover:bg-slate-100 transition">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmDeleteStockItem(stockId) {
+      state.stockItems = (state.stockItems || []).filter(i => String(i.id) !== String(stockId));
+      if (state.currentOrder && state.currentOrder.stockSaleQuantities) {
+        delete state.currentOrder.stockSaleQuantities[stockId];
+      }
+      state.stockItemsUpdatedAt = new Date().toISOString();
+      saveState();
+      closeModal();
+      renderCurrentView();
+      showToast('Item removido do estoque.');
     }
 
     function changeProductQty(prodId, delta) {
@@ -7444,6 +7849,9 @@
 
     function hasAnyOrderDraft() {
       const order = state.currentOrder || {};
+      if (order.listType) return true;
+      if ((order.stockPaymentDate || '').trim()) return true;
+      if (order.stockSaleQuantities && Object.values(order.stockSaleQuantities).some(q => Number(q) > 0)) return true;
       if (order.clientId || (order.customClientName || '').trim()) return true;
       const quantities = order.quantities || {};
       if (Object.values(quantities).some(q => Number(q) > 0)) return true;
@@ -7468,7 +7876,10 @@
 
     function openResetOrderModal() {
       if (!hasAnyOrderDraft()) return;
-      const selectedCount = getSelectedOrderItems().length;
+      const isStock = state.currentOrder && state.currentOrder.listType === 'Estoque';
+      const stockSelectedCount = Object.values((state.currentOrder && state.currentOrder.stockSaleQuantities) || {})
+        .filter(q => Number(q) > 0).length;
+      const selectedCount = isStock ? stockSelectedCount : getSelectedOrderItems().length;
       const clientLabel = getCurrentOrderClientName();
 
       openModal(`
@@ -7489,7 +7900,7 @@
           </div>
 
           <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            Isso vai limpar ${selectedCount > 0 ? `<strong>${selectedCount} ${selectedCount === 1 ? 'item selecionado' : 'itens selecionados'}</strong>` : 'os dados preenchidos'}${clientLabel ? ` e o cliente <strong>${escapeHTML(clientLabel)}</strong>` : ''} para você montar um novo pedido do zero.
+            Isso vai limpar ${selectedCount > 0 ? `<strong>${selectedCount} ${selectedCount === 1 ? 'item selecionado' : 'itens selecionados'}</strong>` : 'os dados preenchidos'}${clientLabel ? ` e o cliente <strong>${escapeHTML(clientLabel)}</strong>` : ''} para você montar um novo pedido do zero.${isStock ? ' Os itens cadastrados no estoque serão mantidos.' : ''}
           </p>
 
           <div class="space-y-2 pt-1">
@@ -7514,6 +7925,9 @@
     }
 
     function resetOrderForm() {
+      state.currentOrder.listType = '';
+      state.currentOrder.stockPaymentDate = '';
+      state.currentOrder.stockSaleQuantities = {};
       state.currentOrder.clientId = '';
       state.currentOrder.customClientName = '';
       state.currentOrder.quantities = {};
@@ -7925,6 +8339,246 @@
       openOrderPdfModal(items, true, clientName, nowStr, lastGeneratedOrderCaption);
     }
 
+    async function generateStockPDF() {
+      const order = state.currentOrder;
+      const clientName = getCurrentOrderClientName();
+      if (!clientName) {
+        showToast('Escolha ou informe o nome do cliente.', 'error');
+        return;
+      }
+
+      const stockItems = Array.isArray(state.stockItems) ? state.stockItems : [];
+      const saleQuantities = (order.stockSaleQuantities && typeof order.stockSaleQuantities === 'object')
+        ? order.stockSaleQuantities
+        : {};
+
+      const soldItems = [];
+      let totalReceiving = 0;
+
+      stockItems.forEach(item => {
+        const availableQty = Math.max(0, Number(item.qty) || 0);
+        const rawSale = Math.max(0, Number(saleQuantities[item.id] || 0));
+        const saleQty = Math.min(availableQty, rawSale);
+        if (saleQty > 0) {
+          const price = Math.max(0, Number(item.price) || 0);
+          const lineTotal = Math.round(saleQty * price * 100) / 100;
+          totalReceiving = Math.round((totalReceiving + lineTotal) * 100) / 100;
+          soldItems.push({
+            id: item.id,
+            name: item.name,
+            qty: saleQty,
+            price,
+            lineTotal
+          });
+        }
+      });
+
+      if (soldItems.length === 0) {
+        showToast('Selecione ao menos 1 item do estoque para gerar o PDF.', 'error');
+        return;
+      }
+
+      const paymentDateBR = order.stockPaymentDate ? formatDateBR(order.stockPaymentDate) : '';
+
+      // Decrement sold quantities from stock immediately and persist
+      const nowIso = new Date().toISOString();
+      soldItems.forEach(sold => {
+        const target = stockItems.find(i => String(i.id) === String(sold.id));
+        if (target) {
+          target.qty = Math.max(0, Math.round(((Number(target.qty) || 0) - sold.qty) * 100) / 100);
+          target.updatedAt = nowIso;
+        }
+      });
+      state.stockItemsUpdatedAt = nowIso;
+      state.currentOrder.stockSaleQuantities = {};
+      saveState();
+      renderCurrentView();
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      // Header Dark Blue Banner (Matching Produtos / Orçamentos PDF)
+      doc.setFillColor(7, 89, 133); // #075985
+      doc.rect(0, 0, pageWidth, 42, 'F');
+
+      let textStartX = 16;
+
+      if (state.company.logo) {
+        try {
+          const boxX = 14;
+          const boxY = 7;
+          const boxSize = 28;
+
+          let logoData = state.company.logo;
+          if (cachedSquareLogoEntry.source === logoData && cachedSquareLogoEntry.square) {
+            logoData = cachedSquareLogoEntry.square;
+          } else {
+            const props = doc.getImageProperties(logoData);
+            if (props && props.width && props.height && Math.abs(props.width - props.height) > 2) {
+              logoData = await ensureSquareCoverDataURL(logoData, 800);
+              cachedSquareLogoEntry = { source: state.company.logo, square: logoData };
+            }
+          }
+
+          const isPng = logoData.startsWith('data:image/png');
+          const imgFormat = isPng ? 'PNG' : 'JPEG';
+
+          doc.addImage(logoData, imgFormat, boxX, boxY, boxSize, boxSize);
+          doc.setDrawColor(56, 189, 248);
+          doc.setLineWidth(0.4);
+          doc.rect(boxX, boxY, boxSize, boxSize, 'S');
+          textStartX = 48;
+        } catch (err) {
+          console.warn('Erro ao inserir logo no PDF de estoque:', err);
+        }
+      }
+
+      const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
+      const normalizedClientName = String(clientName || '').normalize('NFC');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.text(normalizedCompanyName, textStartX, 19);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      const phoneStr = state.company.phone ? `Telefone / WhatsApp: ${String(state.company.phone).normalize('NFC')}` : 'Manutenção e Tratamento de Piscinas';
+      doc.text(phoneStr, textStartX, 27);
+
+      const nowStr = new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      doc.setFontSize(9.5);
+      doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
+
+      // Metadata Box
+      const metaBoxHeight = paymentDateBR ? 30 : 24;
+      doc.setFillColor(240, 249, 255);
+      doc.setDrawColor(186, 230, 253);
+      doc.roundedRect(14, 49, pageWidth - 28, metaBoxHeight, 3, 3, 'FD');
+
+      doc.setTextColor(12, 74, 110);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('PEDIDO PARA CLIENTE', 19, 58);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Cliente: ${normalizedClientName}`, 19, 67);
+
+      if (paymentDateBR) {
+        doc.setFontSize(10);
+        doc.setTextColor(51, 65, 85);
+        doc.text(`Data de Pagamento: ${paymentDateBR}`, 19, 73.5);
+      }
+
+      let currentY = 49 + metaBoxHeight + 7;
+
+      doc.autoTable({
+        startY: currentY,
+        head: [['PRODUTO', 'QTD', 'VALOR UNIT.', 'TOTAL']],
+        body: soldItems.map(s => [
+          String(s.name || '').normalize('NFC'),
+          formatOrderNumber(s.qty),
+          formatCurrency(s.price),
+          formatCurrency(s.lineTotal)
+        ]),
+        theme: 'grid',
+        headStyles: {
+          fillColor: [7, 89, 133],
+          textColor: [255, 255, 255],
+          fontStyle: 'bold',
+          fontSize: 9.5,
+          cellPadding: 3.5
+        },
+        bodyStyles: {
+          fontSize: 10,
+          textColor: [15, 23, 42],
+          cellPadding: 3.2
+        },
+        columnStyles: {
+          0: { cellWidth: 'auto' },
+          1: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+          2: { cellWidth: 32, halign: 'right' },
+          3: { cellWidth: 32, halign: 'right', fontStyle: 'bold' }
+        },
+        alternateRowStyles: {
+          fillColor: [248, 250, 252]
+        },
+        margin: { left: 14, right: 14 }
+      });
+
+      currentY = doc.lastAutoTable.finalY + 6;
+
+      // Total Receiving Box (Right-aligned, matching Orçamentos totals box)
+      const totalsBoxWidth = 96;
+      const totalsBoxX = pageWidth - 14 - totalsBoxWidth;
+      doc.setFillColor(240, 249, 255);
+      doc.setDrawColor(186, 230, 253);
+      doc.roundedRect(totalsBoxX, currentY, totalsBoxWidth, 14, 2.5, 2.5, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(8, 75, 99);
+      doc.text('VALOR A RECEBER:', totalsBoxX + 4, currentY + 9);
+      doc.text(formatCurrency(totalReceiving), pageWidth - 18, currentY + 9, { align: 'right' });
+
+      // Footer note
+      doc.setDrawColor(226, 232, 240);
+      doc.line(14, pageHeight - 18, pageWidth - 14, pageHeight - 18);
+      doc.setFontSize(8.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Documento gerado automaticamente por G.M Piscinas Pro', 14, pageHeight - 11);
+
+      const dateFileStr = formatDateBR(getRelativeDateISO(0)).replace(/\//g, '-');
+      const displayClientTitle = normalizedClientName
+        .replace(/[\\/:*?"<>|]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim() || 'Cliente';
+      const safeClientFileName = sanitizePdfFilenameSegment(normalizedClientName);
+
+      lastGeneratedPdfTitle = `${displayClientTitle} - ${dateFileStr}`;
+      lastGeneratedPdfFilename = `${safeClientFileName} - ${dateFileStr}.pdf`;
+
+      doc.setProperties({
+        title: lastGeneratedPdfTitle,
+        subject: `Pedido de Produtos - ${displayClientTitle}`,
+        creator: 'G.M Piscinas Pro'
+      });
+
+      lastGeneratedPdfKind = 'stock';
+      lastGeneratedPdfDoc = doc;
+
+      let summary = `*PEDIDO DE PRODUTOS - ${normalizedCompanyName.toUpperCase()}*\n`;
+      summary += `Cliente: ${normalizedClientName}\n`;
+      if (paymentDateBR) summary += `Data de Pagamento: ${paymentDateBR}\n`;
+      summary += `Data: ${nowStr}\n\n`;
+      soldItems.forEach(s => {
+        summary += `• ${formatOrderNumber(s.qty)}x ${s.name} - ${formatCurrency(s.lineTotal)}\n`;
+      });
+      summary += `\n*Valor de Recebimento: ${formatCurrency(totalReceiving)}*`;
+      lastGeneratedOrderSummary = summary.trim();
+
+      const greeting = getOrderCaptionGreeting(new Date());
+      lastGeneratedOrderCaption = paymentDateBR
+        ? `${greeting} ${normalizedClientName}, segue o pedido dos produtos no valor de ${formatCurrency(totalReceiving)}, com pagamento para ${paymentDateBR}. Obrigado!`
+        : `${greeting} ${normalizedClientName}, segue o pedido dos produtos no valor de ${formatCurrency(totalReceiving)}. Obrigado!`;
+
+      const stockModalData = {
+        clientName: normalizedClientName,
+        paymentDateBR,
+        nowStr,
+        items: soldItems,
+        totalReceiving,
+        caption: lastGeneratedOrderCaption
+      };
+      lastGeneratedStockModalData = stockModalData;
+      openStockPdfModal(stockModalData);
+    }
+
     function revokeLastPdfBlobUrl() {
       if (lastGeneratedPdfBlobUrl) {
         try { URL.revokeObjectURL(lastGeneratedPdfBlobUrl); } catch (_) {}
@@ -7953,8 +8607,9 @@
       document.body.scrollTop = 0;
     }
 
-    let lastGeneratedPdfKind = 'order'; // 'order' or 'budget'
+    let lastGeneratedPdfKind = 'order'; // 'order' | 'budget' | 'stock'
     let lastGeneratedBudgetModalData = null;
+    let lastGeneratedStockModalData = null;
 
     function finishOrderAfterSend(toastMessage) {
       lockedScrollY = 0;
@@ -8042,7 +8697,7 @@
     }
 
     function getActiveOrderShareCaption() {
-      if (lastGeneratedPdfKind !== 'order') return '';
+      if (lastGeneratedPdfKind !== 'order' && lastGeneratedPdfKind !== 'stock') return '';
       return String(lastGeneratedOrderCaption || '').trim();
     }
 
@@ -8072,6 +8727,93 @@
       } catch (_) {
         return false;
       }
+    }
+
+    function buildStockPdfSheetHTML(data) {
+      const companyName = state.company.name || 'G.M Piscinas Pro';
+      return `
+        <div class="bg-white rounded-2xl shadow-md border border-slate-300 overflow-hidden">
+          <div class="water-gradient text-white p-4 flex items-center gap-3.5">
+            <div class="company-logo-slot w-14 h-14 rounded-2xl shrink-0 ${state.company.logo ? 'has-logo' : 'brand-avatar-frame'}">
+              ${state.company.logo ? `
+                <img src="${state.company.logo}" alt="Logo da Empresa" class="company-logo-img" />
+              ` : `
+                <i data-lucide="waves" class="w-6 h-6 text-sky-200"></i>
+              `}
+            </div>
+            <div class="min-w-0">
+              <p class="font-display font-extrabold text-base truncate text-white">${escapeHTML(companyName)}</p>
+              ${state.company.phone ? `<p class="text-xs font-medium text-sky-100">${escapeHTML(state.company.phone)}</p>` : ''}
+              <p class="text-[11px] text-sky-200 mt-0.5">Emitido em: ${escapeHTML(data.nowStr)}</p>
+            </div>
+          </div>
+
+          <div class="p-3.5 bg-sky-50/70 border-b border-sky-100 text-xs space-y-1">
+            <p class="font-extrabold text-aqua-900 uppercase">Pedido para Cliente</p>
+            <p class="text-slate-700 font-semibold">Cliente: <span class="text-slate-800 font-bold">${escapeHTML(data.clientName)}</span></p>
+            ${data.paymentDateBR ? `<p class="text-[11px] text-slate-600">Data de Pagamento: <span class="font-bold text-slate-800">${escapeHTML(data.paymentDateBR)}</span></p>` : ''}
+          </div>
+
+          <div class="p-4 space-y-3.5 text-xs">
+            <div>
+              <div class="bg-aqua-600 text-white font-bold px-3 py-1.5 rounded-t-lg text-[10px] grid grid-cols-[1fr_38px_68px] items-center gap-2">
+                <span>PRODUTO</span>
+                <span class="text-center">QTD</span>
+                <span class="text-right">TOTAL</span>
+              </div>
+              <div class="border border-t-0 border-slate-200 rounded-b-lg divide-y divide-slate-100">
+                ${data.items.map(s => `
+                  <div class="px-3 py-2 grid grid-cols-[1fr_38px_68px] items-center gap-2">
+                    <span class="font-medium text-slate-800 truncate">${escapeHTML(s.name)}</span>
+                    <span class="font-extrabold text-aqua-800 text-center">${formatOrderNumber(s.qty)}</span>
+                    <span class="font-bold text-slate-800 text-right">${formatCurrency(s.lineTotal)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="flex justify-end">
+              <div class="w-full sm:w-3/4 p-3 rounded-xl bg-sky-50/70 border border-sky-200 text-xs flex items-center justify-between font-extrabold text-aqua-900">
+                <span>VALOR DE RECEBIMENTO</span>
+                <span class="text-sm">${formatCurrency(data.totalReceiving)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 text-[10px] text-slate-500">
+            <span class="truncate block">Documento gerado automaticamente por G.M Piscinas Pro</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function openStockPdfModal(data) {
+      lastGeneratedPdfKind = 'stock';
+      lastGeneratedOrderCaption = typeof data.caption === 'string' ? data.caption : (lastGeneratedOrderCaption || '');
+      lastGeneratedStockModalData = data;
+
+      openModal(`
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50">
+          <div class="flex items-center gap-2">
+            <i data-lucide="file-check-2" class="w-5 h-5 text-emerald-600"></i>
+            <h3 class="font-display font-bold text-base sm:text-lg text-slate-800">Pedido PDF Pronto!</h3>
+          </div>
+          <button type="button" onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Fechar">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-4 overflow-y-auto bg-slate-100/70">
+          ${buildStockPdfSheetHTML(data)}
+
+          <div>
+            <button type="button" onclick="sharePdfWhatsApp()" class="w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition">
+              <i data-lucide="message-circle" class="w-4.5 h-4.5 shrink-0"></i>
+              <span>WhatsApp</span>
+            </button>
+          </div>
+        </div>
+      `);
     }
 
     function openOrderPdfModal(items, isClientOrder, clientName, nowStr, captionOverride) {
@@ -8111,6 +8853,10 @@
     function returnToOrderPdfModal() {
       if (lastGeneratedPdfKind === 'budget' && lastGeneratedBudgetModalData) {
         openBudgetPdfModal(lastGeneratedBudgetModalData);
+        return;
+      }
+      if (lastGeneratedPdfKind === 'stock' && lastGeneratedStockModalData) {
+        openStockPdfModal(lastGeneratedStockModalData);
         return;
       }
       if (!lastGeneratedOrderModalData) {
@@ -10734,6 +11480,7 @@
         totalClients: Array.isArray(state.clients) ? state.clients.length : 0,
         clients: Array.isArray(state.clients) ? state.clients : [],
         reminderLogs: Array.isArray(state.reminderLogs) ? state.reminderLogs : [],
+        stockItems: Array.isArray(state.stockItems) ? state.stockItems : [],
         orderHistory: Array.isArray(state.orderHistory) ? state.orderHistory : [],
         reminderSettings: state.reminderSettings || null,
         routePlanner: state.routePlanner || null,
@@ -11123,6 +11870,7 @@
           exportedAt: (parsed && !Array.isArray(parsed) && parsed.exportedAt) || null,
           clients: normalizedClients,
           reminderLogs: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.reminderLogs)) ? parsed.reminderLogs : null,
+          stockItems: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.stockItems)) ? parsed.stockItems : null,
           orderHistory: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.orderHistory)) ? parsed.orderHistory : null,
           company: (parsed && !Array.isArray(parsed) && parsed.company && typeof parsed.company === 'object') ? parsed.company : null,
           reminderSettings: (parsed && !Array.isArray(parsed) && parsed.reminderSettings && typeof parsed.reminderSettings === 'object') ? parsed.reminderSettings : null,
@@ -11210,6 +11958,9 @@
         if (Array.isArray(backup.reminderLogs)) {
           state.reminderLogs = backup.reminderLogs;
         }
+        if (Array.isArray(backup.stockItems)) {
+          state.stockItems = backup.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean);
+        }
         if (Array.isArray(backup.orderHistory)) {
           state.orderHistory = backup.orderHistory;
         }
@@ -11243,6 +11994,9 @@
       const restoreNowIso = new Date().toISOString();
       if (Array.isArray(backup.reminderLogs)) {
         state.reminderLogsUpdatedAt = restoreNowIso;
+      }
+      if (Array.isArray(backup.stockItems)) {
+        state.stockItemsUpdatedAt = restoreNowIso;
       }
       state.clients = (state.clients || []).map(c => ({ ...c, updatedAt: restoreNowIso }));
       if (mode === 'replace') {
@@ -12640,7 +13394,8 @@
         const prevRouteStr = JSON.stringify(state.routePlanner || {});
         const prevReminderStr = JSON.stringify(state.reminderSettings || {});
         const prevExtrasStr = JSON.stringify({
-          reminderLogs: state.reminderLogs || []
+          reminderLogs: state.reminderLogs || [],
+          stockItems: state.stockItems || []
         });
 
         const nextClients = Array.isArray(payload.clientes)
@@ -12653,6 +13408,8 @@
           const previousReminderSettings = state.reminderSettings;
           const previousReminderLogs = state.reminderLogs;
           const previousReminderLogsUpdatedAt = state.reminderLogsUpdatedAt;
+          const previousStockItems = state.stockItems;
+          const previousStockItemsUpdatedAt = state.stockItemsUpdatedAt;
           const previousTheme = state.theme;
           const previousOrder = state.currentOrder;
           const previousBudget = state.currentBudget;
@@ -12703,6 +13460,24 @@
                 : (previousReminderLogsUpdatedAt || '');
           }
 
+          // Timestamp-safe merge for Stock Items
+          const prevStockTs = parseReminderTemplateTimestampMs(previousStockItemsUpdatedAt);
+          const incStockTs = parseReminderTemplateTimestampMs(payload.appData.stockItemsUpdatedAt);
+          if (prevStockTs > incStockTs && Array.isArray(previousStockItems)) {
+            merged.stockItems = previousStockItems;
+            merged.stockItemsUpdatedAt = previousStockItemsUpdatedAt;
+          } else {
+            if (Array.isArray(payload.appData.stockItems)) {
+              merged.stockItems = payload.appData.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean);
+            } else if (Array.isArray(previousStockItems) && previousStockItems.length > 0 && !incStockTs) {
+              merged.stockItems = previousStockItems;
+            }
+            merged.stockItemsUpdatedAt =
+              typeof payload.appData.stockItemsUpdatedAt === 'string'
+                ? payload.appData.stockItemsUpdatedAt
+                : (previousStockItemsUpdatedAt || '');
+          }
+
           merged.routePlanner = mergeRoutePlannerState(previousRoutePlanner, merged.routePlanner);
           state = merged;
         } else {
@@ -12715,7 +13490,8 @@
           prevRouteStr !== JSON.stringify(state.routePlanner || {}) ||
           prevReminderStr !== JSON.stringify(state.reminderSettings || {}) ||
           prevExtrasStr !== JSON.stringify({
-            reminderLogs: state.reminderLogs || []
+            reminderLogs: state.reminderLogs || [],
+            stockItems: state.stockItems || []
           });
 
         const wasInitialLoading = cloudSyncState.initialLoading;

@@ -91,6 +91,15 @@ function hasNonEmptyOrder(orderRaw: unknown): boolean {
     const cats = Object.values(order.categoryCustomItems as Record<string, unknown>);
     if (cats.some((arr) => Array.isArray(arr) && arr.length > 0)) return true;
   }
+  if (
+    order.stockSaleQuantities &&
+    typeof order.stockSaleQuantities === 'object' &&
+    !Array.isArray(order.stockSaleQuantities)
+  ) {
+    const vals = Object.values(order.stockSaleQuantities as Record<string, unknown>);
+    if (vals.some((v) => Number(v) > 0)) return true;
+  }
+  if (typeof order.stockPaymentDate === 'string' && order.stockPaymentDate.trim()) return true;
   return false;
 }
 
@@ -180,6 +189,7 @@ export function hasMeaningfulPreLoginState(
   }
 
   if (Array.isArray(rawState.reminderLogs) && rawState.reminderLogs.length > 0) return true;
+  if (Array.isArray(rawState.stockItems) && rawState.stockItems.length > 0) return true;
   if (Array.isArray(rawState.orderHistory) && rawState.orderHistory.length > 0) return true;
   if (hasNonEmptyOrder(rawState.currentOrder)) return true;
   if (hasNonEmptyBudget(rawState.currentBudget)) return true;
@@ -212,6 +222,18 @@ function buildMigrationSnapshotFromRaw(
   const reminderLogsUpdatedAt =
     typeof rawState.reminderLogsUpdatedAt === 'string' ? rawState.reminderLogsUpdatedAt : '';
 
+  const stockItems = Array.isArray(rawState.stockItems)
+    ? (rawState.stockItems as Array<Record<string, unknown>>)
+    : [];
+  const stockItemsUpdatedAt =
+    typeof rawState.stockItemsUpdatedAt === 'string' ? rawState.stockItemsUpdatedAt : '';
+
+  const hasExtras =
+    reminderLogs.length > 0 ||
+    Boolean(reminderLogsUpdatedAt) ||
+    stockItems.length > 0 ||
+    Boolean(stockItemsUpdatedAt);
+
   return normalizeSnapshot(
     {
       schemaVersion: 1,
@@ -224,11 +246,13 @@ function buildMigrationSnapshotFromRaw(
       deletedClientKeys: rawState.deletedClientKeys || {},
       routePlanner: normalizeRoutePlanner(rawState.routePlanner || {}),
       reminderSettings: mergedReminder,
-      ...(reminderLogs.length > 0 || reminderLogsUpdatedAt
+      ...(hasExtras
         ? {
             appExtras: {
               reminderLogs,
               ...(reminderLogsUpdatedAt ? { reminderLogsUpdatedAt } : {}),
+              ...(stockItems.length > 0 || stockItemsUpdatedAt ? { stockItems } : {}),
+              ...(stockItemsUpdatedAt ? { stockItemsUpdatedAt } : {}),
               updatedAt: nowIso,
             },
           }
@@ -437,6 +461,12 @@ export function seedPreLoginLocalDataForAccount(userEmail: string, deviceId: str
       ? {
           reminderLogs: finalQueuedSnapshot.appExtras.reminderLogs,
           reminderLogsUpdatedAt: finalQueuedSnapshot.appExtras.reminderLogsUpdatedAt || '',
+        }
+      : {}),
+    ...(finalQueuedSnapshot.appExtras?.stockItems
+      ? {
+          stockItems: finalQueuedSnapshot.appExtras.stockItems,
+          stockItemsUpdatedAt: finalQueuedSnapshot.appExtras.stockItemsUpdatedAt || '',
         }
       : {}),
     ...(chosenOrder ? { currentOrder: chosenOrder } : {}),

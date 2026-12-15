@@ -485,12 +485,19 @@ export default function App() {
           ...(serverApp.reminderSettings && typeof serverApp.reminderSettings === 'object'
             ? { reminderSettings: serverApp.reminderSettings }
             : {}),
-          ...(Array.isArray(serverApp.reminderLogs) || typeof serverApp.reminderLogsUpdatedAt === 'string'
+          ...(Array.isArray(serverApp.reminderLogs) ||
+          typeof serverApp.reminderLogsUpdatedAt === 'string' ||
+          Array.isArray(serverApp.stockItems) ||
+          typeof serverApp.stockItemsUpdatedAt === 'string'
             ? {
                 appExtras: {
                   reminderLogs: Array.isArray(serverApp.reminderLogs) ? serverApp.reminderLogs : [],
                   ...(typeof serverApp.reminderLogsUpdatedAt === 'string'
                     ? { reminderLogsUpdatedAt: serverApp.reminderLogsUpdatedAt }
+                    : {}),
+                  ...(Array.isArray(serverApp.stockItems) ? { stockItems: serverApp.stockItems } : {}),
+                  ...(typeof serverApp.stockItemsUpdatedAt === 'string'
+                    ? { stockItemsUpdatedAt: serverApp.stockItemsUpdatedAt }
                     : {}),
                   ...(typeof serverApp.syncUpdatedAt === 'string'
                     ? { updatedAt: serverApp.syncUpdatedAt }
@@ -557,6 +564,10 @@ export default function App() {
         ...(Array.isArray(extras.reminderLogs) ? { reminderLogs: extras.reminderLogs } : {}),
         ...(typeof extras.reminderLogsUpdatedAt === 'string' && extras.reminderLogsUpdatedAt
           ? { reminderLogsUpdatedAt: extras.reminderLogsUpdatedAt }
+          : {}),
+        ...(Array.isArray(extras.stockItems) ? { stockItems: extras.stockItems } : {}),
+        ...(typeof extras.stockItemsUpdatedAt === 'string' && extras.stockItemsUpdatedAt
+          ? { stockItemsUpdatedAt: extras.stockItemsUpdatedAt }
           : {}),
         company: nextCompany,
         routePlanner: merged.routePlanner,
