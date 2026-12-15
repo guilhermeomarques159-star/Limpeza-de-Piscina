@@ -488,7 +488,9 @@ export default function App() {
           ...(Array.isArray(serverApp.reminderLogs) ||
           typeof serverApp.reminderLogsUpdatedAt === 'string' ||
           Array.isArray(serverApp.stockItems) ||
-          typeof serverApp.stockItemsUpdatedAt === 'string'
+          typeof serverApp.stockItemsUpdatedAt === 'string' ||
+          Array.isArray(serverApp.stockClientCharges) ||
+          typeof serverApp.stockClientChargesUpdatedAt === 'string'
             ? {
                 appExtras: {
                   reminderLogs: Array.isArray(serverApp.reminderLogs) ? serverApp.reminderLogs : [],
@@ -498,6 +500,12 @@ export default function App() {
                   ...(Array.isArray(serverApp.stockItems) ? { stockItems: serverApp.stockItems } : {}),
                   ...(typeof serverApp.stockItemsUpdatedAt === 'string'
                     ? { stockItemsUpdatedAt: serverApp.stockItemsUpdatedAt }
+                    : {}),
+                  ...(Array.isArray(serverApp.stockClientCharges)
+                    ? { stockClientCharges: serverApp.stockClientCharges }
+                    : {}),
+                  ...(typeof serverApp.stockClientChargesUpdatedAt === 'string'
+                    ? { stockClientChargesUpdatedAt: serverApp.stockClientChargesUpdatedAt }
                     : {}),
                   ...(typeof serverApp.syncUpdatedAt === 'string'
                     ? { updatedAt: serverApp.syncUpdatedAt }
@@ -568,6 +576,12 @@ export default function App() {
         ...(Array.isArray(extras.stockItems) ? { stockItems: extras.stockItems } : {}),
         ...(typeof extras.stockItemsUpdatedAt === 'string' && extras.stockItemsUpdatedAt
           ? { stockItemsUpdatedAt: extras.stockItemsUpdatedAt }
+          : {}),
+        ...(Array.isArray(extras.stockClientCharges)
+          ? { stockClientCharges: extras.stockClientCharges }
+          : {}),
+        ...(typeof extras.stockClientChargesUpdatedAt === 'string' && extras.stockClientChargesUpdatedAt
+          ? { stockClientChargesUpdatedAt: extras.stockClientChargesUpdatedAt }
           : {}),
         company: nextCompany,
         routePlanner: merged.routePlanner,

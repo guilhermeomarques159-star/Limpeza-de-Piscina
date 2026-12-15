@@ -1918,6 +1918,8 @@
         reminderLogsUpdatedAt: '',
         stockItems: [],
         stockItemsUpdatedAt: '',
+        stockClientCharges: [],
+        stockClientChargesUpdatedAt: '',
         currentOrder: {
           type: 'cliente', // 'cliente' or 'loja'
           listType: '', // '' | 'Produtos' | 'Estoque'
@@ -2012,11 +2014,13 @@
       const dueDate = String(c.dueDate || '');
       const initialDueDate = String(c.initialDueDate || dueDate || '');
       const registeredAt = String(c.registeredAt || initialDueDate || dueDate || '');
+      const rawPhone = String(c.whatsapp || '').trim();
+      const formattedPhone = rawPhone ? (typeof maskPhone === 'function' ? maskPhone(rawPhone) : rawPhone) : '';
       const normalized = {
         ...c,
         id: String(c.id || ('cli_' + Date.now())),
         name: String(c.name || ''),
-        whatsapp: String(c.whatsapp || ''),
+        whatsapp: formattedPhone,
         email: String(c.email || ''),
         monthlyValue: Number(c.monthlyValue || 0),
         dueDate,
@@ -2049,6 +2053,24 @@
       };
     }
 
+    function normalizeStockClientCharge(charge, index = 0) {
+      if (!charge || typeof charge !== 'object') return null;
+      const clientId = String(charge.clientId || '').trim();
+      const date = String(charge.date || '').trim().slice(0, 10);
+      const amount = Math.round(Math.max(0, Number(charge.amount) || 0) * 100) / 100;
+      if (!clientId || !/^\d{4}-\d{2}-\d{2}$/.test(date) || amount <= 0) return null;
+      return {
+        id: String(charge.id || ('stkchg_' + Date.now() + '_' + index)),
+        clientId,
+        clientName: String(charge.clientName || '').trim(),
+        date,
+        amount,
+        itemsSummary: String(charge.itemsSummary || '').trim(),
+        createdAt: typeof charge.createdAt === 'string' ? charge.createdAt : '',
+        clearedAt: typeof charge.clearedAt === 'string' ? charge.clearedAt : ''
+      };
+    }
+
     function normalizeStateWithDefaults(parsed, overrideClients = null) {
       const def = getDefaultState();
       const safeParsed = parsed && typeof parsed === 'object' ? parsed : {};
@@ -2063,6 +2085,9 @@
       const normalizedStockItems = Array.isArray(safeParsed.stockItems)
         ? safeParsed.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean)
         : [];
+      const normalizedStockClientCharges = Array.isArray(safeParsed.stockClientCharges)
+        ? safeParsed.stockClientCharges.map((ch, idx) => normalizeStockClientCharge(ch, idx)).filter(Boolean)
+        : [];
 
       const mergedReminderSettings = normalizeReminderSettingsObject(safeParsed.reminderSettings || {});
       const localTemplatePref = activeReminderScopeEmail
@@ -2076,15 +2101,28 @@
         ? safeParsed.deletedClientKeys
         : {};
       const parsedOrder = (safeParsed.currentOrder && typeof safeParsed.currentOrder === 'object') ? safeParsed.currentOrder : {};
+      const parsedCompany = { ...def.company, ...(safeParsed.company || {}) };
+      if (parsedCompany.phone && typeof maskPhone === 'function') {
+        parsedCompany.phone = maskPhone(parsedCompany.phone);
+      }
+      const parsedBudget = (safeParsed.currentBudget && typeof safeParsed.currentBudget === 'object')
+        ? { ...def.currentBudget, ...safeParsed.currentBudget }
+        : { ...def.currentBudget };
+      if (parsedBudget.clientPhone && typeof maskPhone === 'function') {
+        parsedBudget.clientPhone = maskPhone(parsedBudget.clientPhone);
+      }
       return {
         ...def,
         ...safeParsed,
         clients: normalizedClients,
         stockItems: normalizedStockItems,
         stockItemsUpdatedAt: typeof safeParsed.stockItemsUpdatedAt === 'string' ? safeParsed.stockItemsUpdatedAt : '',
+        stockClientCharges: normalizedStockClientCharges,
+        stockClientChargesUpdatedAt: typeof safeParsed.stockClientChargesUpdatedAt === 'string' ? safeParsed.stockClientChargesUpdatedAt : '',
         deletedClientKeys: { ...parsedDeleted },
-        company: { ...def.company, ...(safeParsed.company || {}) },
+        company: parsedCompany,
         reminderSettings: effectiveReminderSettings,
+        currentBudget: parsedBudget,
         currentOrder: {
           ...def.currentOrder,
           ...parsedOrder,
@@ -2334,6 +2372,8 @@
           reminderLogsUpdatedAt: typeof state.reminderLogsUpdatedAt === 'string' ? state.reminderLogsUpdatedAt : '',
           stockItems: Array.isArray(state.stockItems) ? state.stockItems : [],
           stockItemsUpdatedAt: typeof state.stockItemsUpdatedAt === 'string' ? state.stockItemsUpdatedAt : '',
+          stockClientCharges: Array.isArray(state.stockClientCharges) ? state.stockClientCharges : [],
+          stockClientChargesUpdatedAt: typeof state.stockClientChargesUpdatedAt === 'string' ? state.stockClientChargesUpdatedAt : '',
           updatedAt: nowIso
         }
       };
@@ -2562,6 +2602,23 @@
           typeof appDataRaw?.stockItemsUpdatedAt === 'string'
             ? appDataRaw.stockItemsUpdatedAt
             : (state.stockItemsUpdatedAt || '');
+      }
+
+      const localChargesTs = parseReminderTemplateTimestampMs(state.stockClientChargesUpdatedAt);
+      const remoteChargesTs = parseReminderTemplateTimestampMs(appDataRaw?.stockClientChargesUpdatedAt);
+      if (localChargesTs > remoteChargesTs && Array.isArray(state.stockClientCharges)) {
+        merged.stockClientCharges = state.stockClientCharges;
+        merged.stockClientChargesUpdatedAt = state.stockClientChargesUpdatedAt;
+      } else {
+        if (Array.isArray(appDataRaw?.stockClientCharges)) {
+          merged.stockClientCharges = appDataRaw.stockClientCharges.map((ch, idx) => normalizeStockClientCharge(ch, idx)).filter(Boolean);
+        } else if (Array.isArray(state.stockClientCharges) && state.stockClientCharges.length > 0 && !remoteChargesTs) {
+          merged.stockClientCharges = state.stockClientCharges;
+        }
+        merged.stockClientChargesUpdatedAt =
+          typeof appDataRaw?.stockClientChargesUpdatedAt === 'string'
+            ? appDataRaw.stockClientChargesUpdatedAt
+            : (state.stockClientChargesUpdatedAt || '');
       }
 
       state = merged;
@@ -2847,7 +2904,11 @@
     }
 
     function maskPhone(value) {
-      const v = String(value || '').replace(/\D/g, '').slice(0, 11);
+      let digits = String(value || '').replace(/\D/g, '');
+      if (digits.length >= 12 && digits.startsWith('55')) {
+        digits = digits.slice(2);
+      }
+      const v = digits.slice(0, 11);
       if (v.length === 0) return '';
       if (v.length > 10) {
         return `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`;
@@ -2944,13 +3005,72 @@
       return String(tpl || '');
     }
 
-    function buildReminderMessage(client) {
+    function getClientPendingStockCharges(clientId, targetDate = null) {
+      const idStr = String(clientId || '').trim();
+      if (!idStr) return [];
+      const cleanDate = targetDate ? String(targetDate).trim().slice(0, 10) : '';
+      return (state.stockClientCharges || []).filter(ch =>
+        ch &&
+        !ch.clearedAt &&
+        String(ch.clientId) === idStr &&
+        Number(ch.amount || 0) > 0 &&
+        (!cleanDate || ch.date === cleanDate)
+      );
+    }
+
+    function getClientTotalPendingStockAmount(clientId, targetDate = null) {
+      const sum = getClientPendingStockCharges(clientId, targetDate)
+        .reduce((acc, ch) => acc + Number(ch.amount || 0), 0);
+      return Math.round(sum * 100) / 100;
+    }
+
+    function getClientReminderValueForDate(client, targetDate = null) {
+      if (!client) return 0;
+      const monthly = Math.max(0, Number(client.monthlyValue || 0));
+      const cleanDue = String(client.dueDate || '').trim().slice(0, 10);
+      const cleanTarget = targetDate ? String(targetDate).trim().slice(0, 10) : '';
+      if (!cleanTarget) {
+        const allPending = getClientTotalPendingStockAmount(client.id, null);
+        return Math.round((monthly + allPending) * 100) / 100;
+      }
+      const stockForDate = getClientTotalPendingStockAmount(client.id, cleanTarget);
+      if (cleanTarget === cleanDue) {
+        return Math.round((monthly + stockForDate) * 100) / 100;
+      }
+      return stockForDate > 0 ? stockForDate : monthly;
+    }
+
+    function clearClientStockCharges(clientId, reopenDetails = false) {
+      const idStr = String(clientId || '').trim();
+      if (!idStr) return;
+      const nowIso = new Date().toISOString();
+      let changed = false;
+      (state.stockClientCharges || []).forEach(ch => {
+        if (ch && !ch.clearedAt && String(ch.clientId) === idStr) {
+          ch.clearedAt = nowIso;
+          changed = true;
+        }
+      });
+      if (!changed) return;
+      state.stockClientChargesUpdatedAt = nowIso;
+      saveState();
+      renderCurrentView();
+      if (reopenDetails) {
+        openClientDetailsModal(clientId);
+      }
+      showToast('Valor do estoque baixado.');
+    }
+
+    function buildReminderMessage(client, targetDate = null) {
       const tpl = (state.reminderSettings && state.reminderSettings.template) || DEFAULT_APP_REMINDER_TEMPLATE;
-      const valFormatted = Number(client.monthlyValue || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const cleanTarget = targetDate ? String(targetDate).trim().slice(0, 10) : '';
+      const effectiveDate = cleanTarget || client.dueDate;
+      const effectiveAmount = getClientReminderValueForDate(client, cleanTarget || null);
+      const valFormatted = Number(effectiveAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       return formatReminderTemplateForDisplay(tpl)
         .replace(/\[\s*nome\s+do\s+cliente\s*\]/gi, client.name)
         .replace(/\[\s*valor\s*\]/gi, valFormatted)
-        .replace(/\[\s*data\s*\]/gi, formatDateBR(client.dueDate))
+        .replace(/\[\s*data\s*\]/gi, formatDateBR(effectiveDate))
         .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, state.company.name || 'Nossa Empresa');
     }
 
@@ -3753,24 +3873,25 @@
       const curMonth = now.getMonth() + 1;
       const groupMap = new Map();
 
-      state.clients.forEach(client => {
-        if (!client || !client.dueDate || !/^\d{4}-\d{2}-\d{2}/.test(client.dueDate)) return;
-        const [yStr, mStr] = client.dueDate.split('-');
-        const y = Number(yStr);
-        const m = Number(mStr);
-        if (y !== curYear || m !== curMonth) return;
+      const addClientToDateGroup = (dateKey, client) => {
+        if (!dateKey || !/^\d{4}-\d{2}-\d{2}/.test(dateKey) || !client) return;
+        const [yStr, mStr] = dateKey.split('-');
+        if (Number(yStr) !== curYear || Number(mStr) !== curMonth) return;
 
-        const dateKey = client.dueDate.slice(0, 10);
-        if (!groupMap.has(dateKey)) {
-          groupMap.set(dateKey, {
-            date: dateKey,
-            dayMonthLabel: `Dia ${formatDayMonthBR(dateKey)}`,
+        const cleanDateKey = dateKey.slice(0, 10);
+        if (!groupMap.has(cleanDateKey)) {
+          groupMap.set(cleanDateKey, {
+            date: cleanDateKey,
+            dayMonthLabel: `Dia ${formatDayMonthBR(cleanDateKey)}`,
             clients: [],
             validClients: [],
             invalidClients: []
           });
         }
-        const group = groupMap.get(dateKey);
+        const group = groupMap.get(cleanDateKey);
+        if (group.clients.some(existing => String(existing.id) === String(client.id))) {
+          return;
+        }
         const hasValidPhone = Boolean(cleanPhoneForWhatsApp(client.whatsapp));
         group.clients.push(client);
         if (hasValidPhone) {
@@ -3778,6 +3899,18 @@
         } else {
           group.invalidClients.push(client);
         }
+      };
+
+      state.clients.forEach(client => {
+        if (!client || !client.dueDate) return;
+        addClientToDateGroup(client.dueDate, client);
+      });
+
+      (state.stockClientCharges || []).forEach(ch => {
+        if (!ch || ch.clearedAt || Number(ch.amount || 0) <= 0) return;
+        const client = state.clients.find(c => String(c.id) === String(ch.clientId));
+        if (!client) return;
+        addClientToDateGroup(ch.date, client);
       });
 
       const groups = Array.from(groupMap.values()).sort((a, b) => a.date.localeCompare(b.date));
@@ -4174,6 +4307,8 @@
                         const hasPhone = Boolean(cleanPhoneForWhatsApp(client.whatsapp));
                         const rawPhone = (client.whatsapp || '').trim();
                         const sentCount = getCycleReminderCount(client);
+                        const groupValue = getClientReminderValueForDate(client, group.date);
+                        const stockExtraOnDate = getClientTotalPendingStockAmount(client.id, group.date);
                         return `
                           <div class="p-3.5 flex items-center justify-between gap-3 ${hasPhone ? '' : 'bg-amber-50/60'}">
                             <div class="flex items-center gap-3 min-w-0">
@@ -4183,12 +4318,15 @@
                               <div class="min-w-0">
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                   <p class="font-bold text-sm text-[#0f2530] truncate ${hasPhone ? '' : 'opacity-80'}">${escapeHTML(client.name)}</p>
+                                  ${stockExtraOnDate > 0 ? `
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#eaf5f8] text-[#084b63]">+ Estoque</span>
+                                  ` : ''}
                                   ${sentCount > 0 ? `
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Enviado ${sentCount}x</span>
                                   ` : ''}
                                 </div>
                                 <p class="text-xs text-slate-500 mt-0.5 truncate">
-                                  ${formatCurrency(client.monthlyValue)} · ${hasPhone ? escapeHTML(rawPhone) : 'Ignorado no disparo'}
+                                  ${formatCurrency(groupValue)} · ${hasPhone ? escapeHTML(rawPhone) : 'Ignorado no disparo'}
                                 </p>
                               </div>
                             </div>
@@ -4385,9 +4523,9 @@
 
           <div>
             <label for="cli-whatsapp" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">CONTATO DO CLIENTE</label>
-            <input type="tel" inputmode="tel" autocomplete="tel" id="cli-whatsapp"
-              value="${isEdit ? escapeHTML(client.whatsapp || '') : ''}"
-              data-prev-phone="${isEdit ? escapeHTML(client.whatsapp || '') : ''}"
+            <input type="tel" inputmode="tel" autocomplete="tel" id="cli-whatsapp" maxlength="15"
+              value="${isEdit ? escapeHTML(maskPhone(client.whatsapp || '')) : ''}"
+              data-prev-phone="${isEdit ? escapeHTML(maskPhone(client.whatsapp || '')) : ''}"
               onfocus="this.dataset.prevPhone = this.value"
               oninput="handlePhoneInput(this, event)"
               placeholder="(00) 00000-0000"
@@ -4477,7 +4615,7 @@
       const name = document.getElementById('cli-name').value.trim();
       const monthlyValue = parseMonthlyValue(document.getElementById('cli-value').value);
       const dueDate = document.getElementById('cli-due').value;
-      const whatsapp = document.getElementById('cli-whatsapp').value.trim();
+      const whatsapp = maskPhone(document.getElementById('cli-whatsapp').value.trim());
       const whatsappReminders = document.getElementById('cli-reminders').checked;
       const notes = document.getElementById('cli-notes').value.trim();
       const obsEl = document.getElementById('cli-observations');
@@ -4959,6 +5097,25 @@
             </div>
           </div>
 
+          ${(() => {
+            const pendingCharges = getClientPendingStockCharges(client.id);
+            if (pendingCharges.length === 0) return '';
+            const totalStockPending = getClientTotalPendingStockAmount(client.id);
+            const uniqueDates = Array.from(new Set(pendingCharges.map(ch => formatDateBR(ch.date)))).join(', ');
+            return `
+              <div class="p-3.5 rounded-2xl bg-[#eaf5f8] border border-sky-200 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-[11px] font-bold text-[#084b63] uppercase">Estoque pendente no lembrete</p>
+                  <p class="text-xs sm:text-sm font-extrabold text-[#0a7396] mt-0.5">+ ${formatCurrency(totalStockPending)} <span class="font-semibold text-slate-500 text-xs">(${escapeHTML(uniqueDates)})</span></p>
+                </div>
+                <button type="button" onclick="clearClientStockCharges('${client.id}', true)"
+                  class="px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[11px] font-bold text-[#084b63] transition shrink-0">
+                  Dar baixa
+                </button>
+              </div>
+            `;
+          })()}
+
           <!-- WhatsApp & Toggle -->
           <div class="p-3.5 rounded-2xl bg-white border border-slate-200 flex items-center justify-between gap-3">
             <div>
@@ -5104,6 +5261,8 @@
       }
       const todayISO = getRelativeDateISO(0);
       const nextDueISO = addOneMonthISO(client.dueDate);
+      const pendingStockTotal = getClientTotalPendingStockAmount(client.id);
+      const totalReceivingAmount = Math.round((Number(client.monthlyValue || 0) + pendingStockTotal) * 100) / 100;
       const methods = [
         { value: 'PIX', label: 'PIX', icon: 'qr-code' },
         { value: 'Dinheiro', label: 'Dinheiro', icon: 'banknote' },
@@ -5123,7 +5282,10 @@
           <div class="px-4 py-4 sm:py-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-center space-y-1">
             <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</p>
             <p class="font-display font-extrabold text-lg sm:text-xl text-slate-800 leading-tight break-words max-w-full">${escapeHTML(client.name)}</p>
-            <p class="font-display text-xl sm:text-2xl font-extrabold text-emerald-700 pt-0.5">${formatCurrency(client.monthlyValue)}</p>
+            <p class="font-display text-xl sm:text-2xl font-extrabold text-emerald-700 pt-0.5">${formatCurrency(totalReceivingAmount)}</p>
+            ${pendingStockTotal > 0 ? `
+              <p class="text-[11px] font-semibold text-slate-500">Mensalidade ${formatCurrency(client.monthlyValue)} + Estoque ${formatCurrency(pendingStockTotal)}</p>
+            ` : ''}
           </div>
 
           <div class="space-y-3.5">
@@ -5183,13 +5345,16 @@
       const payDate = document.getElementById('pay-date').value || getRelativeDateISO(0);
       const payMethod = document.getElementById('pay-method').value;
       const nowMs = Date.now();
+      const nowIso = new Date().toISOString();
       const previousDueDate = client.dueDate;
+      const pendingStockTotal = getClientTotalPendingStockAmount(client.id);
+      const totalAmount = Math.round((Number(client.monthlyValue || 0) + pendingStockTotal) * 100) / 100;
 
       if (!client.payments) client.payments = [];
       client.payments.push({
         id: 'pay_' + nowMs,
         date: payDate,
-        amount: Number(client.monthlyValue),
+        amount: totalAmount,
         method: payMethod,
         status: 'Pago',
         recordedAt: nowMs,
@@ -5197,9 +5362,18 @@
       });
       delete client.paymentCooldownClearedAt;
 
+      if (pendingStockTotal > 0 && Array.isArray(state.stockClientCharges)) {
+        state.stockClientCharges.forEach(ch => {
+          if (ch && !ch.clearedAt && String(ch.clientId) === String(client.id)) {
+            ch.clearedAt = nowIso;
+          }
+        });
+        state.stockClientChargesUpdatedAt = nowIso;
+      }
+
       // Advance due date by 1 month automatically
       client.dueDate = addOneMonthISO(client.dueDate);
-      client.updatedAt = new Date().toISOString();
+      client.updatedAt = nowIso;
 
       saveState();
       closeModal();
@@ -5254,11 +5428,19 @@
     }
 
     async function deleteClient(clientId) {
+      const nowIso = new Date().toISOString();
       state.clients = state.clients.filter(c => c.id !== clientId);
+      if (Array.isArray(state.stockClientCharges)) {
+        const beforeLen = state.stockClientCharges.length;
+        state.stockClientCharges = state.stockClientCharges.filter(ch => String(ch.clientId) !== String(clientId));
+        if (state.stockClientCharges.length !== beforeLen) {
+          state.stockClientChargesUpdatedAt = nowIso;
+        }
+      }
       if (!state.deletedClientKeys || typeof state.deletedClientKeys !== 'object') {
         state.deletedClientKeys = {};
       }
-      state.deletedClientKeys[clientId] = new Date().toISOString();
+      state.deletedClientKeys[clientId] = nowIso;
       saveState();
       closeModal();
       renderCurrentView();
@@ -5316,10 +5498,10 @@
       return `https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(message)}`;
     }
 
-    function getClientWhatsAppHref(client) {
+    function getClientWhatsAppHref(client, targetDate = null) {
       const phone = cleanPhoneForWhatsApp(client && client.whatsapp);
       if (!phone) return '#';
-      return buildWhatsAppUrl(phone, buildReminderMessage(client));
+      return buildWhatsAppUrl(phone, buildReminderMessage(client, targetDate));
     }
 
     function openWhatsAppManualUrl(phone, message) {
@@ -5358,10 +5540,10 @@
       }, 250);
     }
 
-    async function copyReminderMessage(clientId) {
+    async function copyReminderMessage(clientId, targetDate = null) {
       const client = state.clients.find(c => c.id === clientId);
       if (!client) return;
-      const message = buildReminderMessage(client);
+      const message = buildReminderMessage(client, targetDate);
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(message);
@@ -5381,15 +5563,16 @@
       }
     }
 
-    function openManualWhatsAppFallbackModal(client, stage, reason = '') {
+    function openManualWhatsAppFallbackModal(client, stage, reason = '', targetDate = null) {
       const phone = cleanPhoneForWhatsApp(client.whatsapp);
       if (!phone) {
         showToast('WhatsApp inválido.', 'error');
         return;
       }
-      const message = buildReminderMessage(client);
+      const message = buildReminderMessage(client, targetDate);
       const href = buildWhatsAppUrl(phone, message);
       const safeStage = escapeHTML(stage || 'Lembrete Manual');
+      const safeTargetDate = targetDate ? escapeHTML(String(targetDate).slice(0, 10)) : '';
 
       const html = `
         <div class="p-5 sm:p-6 space-y-4">
@@ -5430,7 +5613,7 @@
             </a>
             <button
               type="button"
-              onclick="copyReminderMessage('${client.id}')"
+              onclick="copyReminderMessage('${client.id}', '${safeTargetDate}')"
               class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition flex items-center justify-center gap-1.5"
             >
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -5552,7 +5735,12 @@
     function startManualDateQueue(dateISO) {
       const targetDate = String(dateISO || '').slice(0, 10);
       const validClients = state.clients
-        .filter(c => c && c.dueDate && c.dueDate.slice(0, 10) === targetDate && Boolean(cleanPhoneForWhatsApp(c.whatsapp)))
+        .filter(c => {
+          if (!c || !cleanPhoneForWhatsApp(c.whatsapp)) return false;
+          const matchesDue = c.dueDate && c.dueDate.slice(0, 10) === targetDate;
+          const matchesStock = getClientTotalPendingStockAmount(c.id, targetDate) > 0;
+          return matchesDue || matchesStock;
+        })
         .sort((a, b) => (a.name || '').trim().localeCompare((b.name || '').trim(), 'pt-BR', { sensitivity: 'base' }));
 
       if (validClients.length === 0) {
@@ -5643,11 +5831,12 @@
             <div class="overflow-y-auto space-y-2 pr-0.5 flex-1 min-h-0">
               ${manualQueueState.queue.map(c => {
                 const wasSent = manualQueueState.sentIds.has(c.id);
+                const queueAmt = getClientReminderValueForDate(c, manualQueueState.date);
                 return `
                   <div class="p-3 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-2">
                     <div class="min-w-0">
                       <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(c.name)}</p>
-                      <p class="text-[11px] text-slate-500 truncate">${escapeHTML(c.whatsapp || '')} · ${formatCurrency(c.monthlyValue)}</p>
+                      <p class="text-[11px] text-slate-500 truncate">${escapeHTML(c.whatsapp || '')} · ${formatCurrency(queueAmt)}</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${wasSent ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
                       ${wasSent ? 'Enviado' : 'Pulado'}
@@ -5672,8 +5861,10 @@
       const client = manualQueueState.queue[idx];
       const stepNum = idx + 1;
       const hasNext = idx + 1 < total;
-      const waHref = getClientWhatsAppHref(client);
-      const message = buildReminderMessage(client);
+      const queueDate = manualQueueState.date;
+      const waHref = getClientWhatsAppHref(client, queueDate);
+      const message = buildReminderMessage(client, queueDate);
+      const queueAmount = getClientReminderValueForDate(client, queueDate);
       const progressPct = Math.max(8, Math.round(((idx + (manualQueueState.openedCurrent ? 0.5 : 0)) / total) * 100));
 
       const html = `
@@ -5706,7 +5897,7 @@
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="text-base font-extrabold text-[#0f2530] truncate">${escapeHTML(client.name)}</p>
-                <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(client.whatsapp || '')} · ${formatCurrency(client.monthlyValue)}</p>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(client.whatsapp || '')} · ${formatCurrency(queueAmount)}</p>
               </div>
               <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${manualQueueState.openedCurrent ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-800'}">
                 ${manualQueueState.openedCurrent ? 'WhatsApp aberto' : 'Aguardando'}
@@ -5716,7 +5907,7 @@
             <div class="bg-white border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-line max-h-32 overflow-y-auto leading-relaxed">${escapeHTML(message)}</div>
 
             <div class="flex items-center justify-end">
-              <button type="button" onclick="copyReminderMessage('${client.id}')"
+              <button type="button" onclick="copyReminderMessage('${client.id}', '${escapeHTML(queueDate)}')"
                 class="text-[11px] font-bold text-aqua-600 hover:underline inline-flex items-center gap-1">
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                 <span>Copiar mensagem</span>
@@ -5814,15 +6005,31 @@
       isSending: false
     };
 
+    function clientMatchesBatchDate(client, targetDate) {
+      if (!client || !targetDate) return false;
+      const cleanDate = String(targetDate).slice(0, 10);
+      return (client.dueDate && client.dueDate.slice(0, 10) === cleanDate) || getClientTotalPendingStockAmount(client.id, cleanDate) > 0;
+    }
+
     function getDueDateGroups() {
-      const counts = {};
+      const dateClientsMap = new Map();
+      const addDateClient = (dateStr, clientId) => {
+        const cleanDate = String(dateStr || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return;
+        if (!dateClientsMap.has(cleanDate)) dateClientsMap.set(cleanDate, new Set());
+        dateClientsMap.get(cleanDate).add(String(clientId));
+      };
       state.clients.forEach(c => {
-        if (!c.dueDate) return;
-        counts[c.dueDate] = (counts[c.dueDate] || 0) + 1;
+        if (c && c.dueDate) addDateClient(c.dueDate, c.id);
       });
-      return Object.keys(counts)
+      (state.stockClientCharges || []).forEach(ch => {
+        if (!ch || ch.clearedAt || Number(ch.amount || 0) <= 0) return;
+        const client = state.clients.find(c => String(c.id) === String(ch.clientId));
+        if (client) addDateClient(ch.date, client.id);
+      });
+      return Array.from(dateClientsMap.keys())
         .sort()
-        .map(date => ({ date, count: counts[date] }));
+        .map(date => ({ date, count: dateClientsMap.get(date).size }));
     }
 
     function openBatchByDueDateModal(dateOverride = null) {
@@ -5839,7 +6046,7 @@
       batchDueState.selectedDate = isoDate || getRelativeDateISO(0);
       batchDueState.selectedIds = new Set(
         state.clients
-          .filter(c => c.dueDate === batchDueState.selectedDate && cleanPhoneForWhatsApp(c.whatsapp))
+          .filter(c => clientMatchesBatchDate(c, batchDueState.selectedDate) && cleanPhoneForWhatsApp(c.whatsapp))
           .map(c => c.id)
       );
       batchDueState.sentIds = new Set();
@@ -5862,7 +6069,7 @@
     function toggleAllBatchDueClients() {
       if (batchDueState.isSending) return;
       const eligible = state.clients.filter(
-        c => c.dueDate === batchDueState.selectedDate && cleanPhoneForWhatsApp(c.whatsapp)
+        c => clientMatchesBatchDate(c, batchDueState.selectedDate) && cleanPhoneForWhatsApp(c.whatsapp)
       );
       const allSelected = eligible.length > 0 && eligible.every(c => batchDueState.selectedIds.has(c.id));
       if (allSelected) {
@@ -5882,8 +6089,9 @@
         return;
       }
 
-      const message = buildReminderMessage(client);
-      const stage = `Vencimento ${formatDateBR(client.dueDate)}`;
+      const targetDate = batchDueState.selectedDate || client.dueDate;
+      const message = buildReminderMessage(client, targetDate);
+      const stage = `Vencimento ${formatDateBR(targetDate)}`;
 
       if (!serverWhatsAppConfigured) {
         openWhatsAppManualUrl(phone, message);
@@ -5911,25 +6119,26 @@
         batchDueState.failedIds.add(client.id);
         batchDueState.lastError = result.configured === false ? '' : (result.error || 'Falha no envio automático.');
         renderBatchByDueDateModal();
-        openManualWhatsAppFallbackModal(client, stage, batchDueState.lastError);
+        openManualWhatsAppFallbackModal(client, stage, batchDueState.lastError, targetDate);
       }
     }
 
     async function dispatchBatchByDueDate() {
       if (batchDueState.isSending) return;
+      const targetDate = batchDueState.selectedDate;
       const targets = state.clients.filter(
-        c => c.dueDate === batchDueState.selectedDate &&
+        c => clientMatchesBatchDate(c, targetDate) &&
           batchDueState.selectedIds.has(c.id) &&
           cleanPhoneForWhatsApp(c.whatsapp)
       );
       if (targets.length === 0) return;
 
-      const stage = `Vencimento ${formatDateBR(batchDueState.selectedDate)}`;
+      const stage = `Vencimento ${formatDateBR(targetDate)}`;
 
       if (!serverWhatsAppConfigured) {
         targets.forEach(client => {
           const phone = cleanPhoneForWhatsApp(client.whatsapp);
-          const message = buildReminderMessage(client);
+          const message = buildReminderMessage(client, targetDate);
           openWhatsAppManualUrl(phone, message);
           logReminderSent(client, stage, 'WhatsApp Manual');
           batchDueState.sentIds.add(client.id);
@@ -5957,7 +6166,7 @@
 
       for (const client of targets) {
         const phone = cleanPhoneForWhatsApp(client.whatsapp);
-        const message = buildReminderMessage(client);
+        const message = buildReminderMessage(client, targetDate);
         const result = await dispatchWhatsAppViaServer(phone, message);
         if (result.ok) {
           sentCount += 1;
@@ -5995,7 +6204,7 @@
       const groups = getDueDateGroups();
       const chosenDate = batchDueState.selectedDate || getRelativeDateISO(0);
       const matchingClients = state.clients
-        .filter(c => c.dueDate === chosenDate)
+        .filter(c => clientMatchesBatchDate(c, chosenDate))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
       const eligibleClients = matchingClients.filter(c => cleanPhoneForWhatsApp(c.whatsapp));
       const selectedCount = eligibleClients.filter(c => batchDueState.selectedIds.has(c.id)).length;
@@ -6090,7 +6299,8 @@
               const isFailed = batchDueState.failedIds.has(client.id);
               const payInfo = getClientPaymentStatus(client);
               const statusText = getPaymentStatusLabel(payInfo.status);
-              const waHref = hasPhone ? getClientWhatsAppHref(client) : '#';
+              const batchAmount = getClientReminderValueForDate(client, chosenDate);
+              const waHref = hasPhone ? getClientWhatsAppHref(client, chosenDate) : '#';
               return `
                 <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border ${isFailed ? 'border-amber-300 bg-amber-50/40' : isChecked ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white'} transition">
                   <label class="flex items-center gap-3 min-w-0 flex-1 ${hasPhone ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'}">
@@ -6104,7 +6314,7 @@
                     <div class="min-w-0">
                       <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(client.name)}</p>
                       <p class="text-[11px] text-slate-500 truncate">
-                        ${formatCurrency(client.monthlyValue)} · ${hasPhone ? escapeHTML(client.whatsapp) : 'Sem WhatsApp'}
+                        ${formatCurrency(batchAmount)} · ${hasPhone ? escapeHTML(client.whatsapp) : 'Sem WhatsApp'}
                       </p>
                       <span class="inline-block text-[10px] font-bold text-slate-500 mt-0.5">${escapeHTML(statusText)}</span>
                     </div>
@@ -6113,7 +6323,7 @@
                     <div class="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onclick="copyReminderMessage('${client.id}')"
+                        onclick="copyReminderMessage('${client.id}', '${escapeHTML(chosenDate)}')"
                         title="Copiar mensagem"
                         class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition active:scale-95"
                       >
@@ -6211,7 +6421,7 @@
               <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 bg-white">
                 <div class="min-w-0">
                   <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(client.name)}</p>
-                  <p class="text-[11px] text-slate-500 truncate">${formatDateBR(client.dueDate)} · ${formatCurrency(client.monthlyValue)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">${formatDateBR(client.dueDate)} · ${formatCurrency(getClientReminderValueForDate(client))}</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button
@@ -7277,6 +7487,19 @@
     function buildStockSectionsHTML() {
       const order = state.currentOrder;
       const clientName = getCurrentOrderClientName();
+      if (!clientName) {
+        return `
+          <div class="bg-white rounded-[26px] p-6 border border-dashed border-slate-300 shadow-card text-center space-y-2.5">
+            <div class="w-11 h-11 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center mx-auto">
+              <i data-lucide="user-check" class="w-5 h-5 stroke-[2.3]"></i>
+            </div>
+            <h3 class="font-display font-bold text-sm sm:text-base text-[#0f2530]">Selecione ou informe um cliente</h3>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+              Escolha um cliente cadastrado ou digite um nome avulso acima para exibir o <strong>Estoque</strong> e o <strong>Resumo do Pedido</strong>.
+            </p>
+          </div>
+        `;
+      }
       const stockItems = Array.isArray(state.stockItems) ? state.stockItems : [];
       const saleQuantities = (order.stockSaleQuantities && typeof order.stockSaleQuantities === 'object')
         ? order.stockSaleQuantities
@@ -7480,23 +7703,6 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="min-w-0">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selecionar Cliente Cadastrado</label>
-                <select id="order-client-select" onchange="selectOrderClient(this.value)" class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
-                  <option value="">Escolha um cliente</option>
-                  ${sortedClients.map(c => `
-                    <option value="${escapeHTML(String(c.id))}" ${String(order.clientId) === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
-                  `).join('')}
-                </select>
-              </div>
-              <div class="min-w-0">
-                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">CLIENTE AVULSO</label>
-                <input type="text" value="${escapeHTML(order.clientId ? '' : (order.customClientName || ''))}" oninput="updateOrderCustomClientName(this.value)" placeholder="Digite um cliente avulso..."
-                  class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
-              </div>
-            </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="min-w-0">
                 <label for="order-list-type" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lista <span class="text-red-500">*</span></label>
@@ -7515,6 +7721,23 @@
                     class="w-full min-w-0 max-w-full h-[44px] min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none" />
                 </div>
               ` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selecionar Cliente Cadastrado</label>
+                <select id="order-client-select" onchange="selectOrderClient(this.value)" class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
+                  <option value="">Escolha um cliente</option>
+                  ${sortedClients.map(c => `
+                    <option value="${escapeHTML(String(c.id))}" ${String(order.clientId) === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
+                  `).join('')}
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">CLIENTE AVULSO</label>
+                <input type="text" value="${escapeHTML(order.clientId ? '' : (order.customClientName || ''))}" oninput="updateOrderCustomClientName(this.value)" placeholder="Digite um cliente avulso..."
+                  class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
+              </div>
             </div>
           </div>
 
@@ -7577,7 +7800,7 @@
       const hasClientNow = Boolean(resolved);
       const sectionsContainer = document.getElementById('order-sections-container');
 
-      if (sectionsContainer && state.currentOrder.listType === 'Produtos' && hadClientBefore !== hasClientNow) {
+      if (sectionsContainer && (state.currentOrder.listType === 'Produtos' || state.currentOrder.listType === 'Estoque') && hadClientBefore !== hasClientNow) {
         sectionsContainer.innerHTML = buildOrderListContainerHTML();
         if (typeof lucide !== 'undefined' && lucide.createIcons) {
           lucide.createIcons({ root: sectionsContainer });
@@ -8390,6 +8613,34 @@
         }
       });
       state.stockItemsUpdatedAt = nowIso;
+
+      // If a registered client was chosen, attach the stock value to the payment/reminder date
+      const registeredClient = order.clientId
+        ? (state.clients || []).find(c => String(c.id) === String(order.clientId))
+        : null;
+      if (registeredClient && totalReceiving > 0) {
+        const chosenDate = String(order.stockPaymentDate || '').trim().slice(0, 10);
+        const chargeDate = /^\d{4}-\d{2}-\d{2}$/.test(chosenDate)
+          ? chosenDate
+          : (registeredClient.dueDate && /^\d{4}-\d{2}-\d{2}/.test(registeredClient.dueDate)
+            ? registeredClient.dueDate.slice(0, 10)
+            : getRelativeDateISO(0));
+        if (!Array.isArray(state.stockClientCharges)) {
+          state.stockClientCharges = [];
+        }
+        state.stockClientCharges.push({
+          id: 'stkchg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          clientId: String(registeredClient.id),
+          clientName: String(registeredClient.name || clientName),
+          date: chargeDate,
+          amount: totalReceiving,
+          itemsSummary: soldItems.map(s => `${formatOrderNumber(s.qty)}x ${s.name}`).join(', '),
+          createdAt: nowIso,
+          clearedAt: ''
+        });
+        state.stockClientChargesUpdatedAt = nowIso;
+      }
+
       state.currentOrder.stockSaleQuantities = {};
       saveState();
       renderCurrentView();
@@ -9526,7 +9777,7 @@
         b.customClientName = '';
         const found = (state.clients || []).find(c => String(c.id) === selectedId);
         if (found) {
-          const clientPhone = String(found.whatsapp || found.phone || found.telefone || '').trim();
+          const clientPhone = maskPhone(String(found.whatsapp || found.phone || found.telefone || '').trim());
           b.clientPhone = clientPhone;
           const clientMonthly = Number(found.monthlyValue != null ? found.monthlyValue : (found.value || 0));
           if (
@@ -9543,7 +9794,10 @@
         b.clientPhone = '';
       }
       const phoneInput = document.getElementById('budget-client-phone');
-      if (phoneInput) phoneInput.value = b.clientPhone || '';
+      if (phoneInput) {
+        phoneInput.value = b.clientPhone || '';
+        phoneInput.dataset.prevPhone = b.clientPhone || '';
+      }
       saveState({ markPending: false });
       renderCurrentView();
     }
@@ -9759,23 +10013,6 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="min-w-0">
-                <label for="budget-client-select" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selecionar Cliente Cadastrado</label>
-                <select id="budget-client-select" onchange="selectBudgetClient(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
-                  <option value="">Escolha um cliente</option>
-                  ${sortedClients.map(c => `
-                    <option value="${escapeHTML(String(c.id))}" ${String(b.clientId || '') === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
-                  `).join('')}
-                </select>
-              </div>
-              <div class="min-w-0">
-                <label for="budget-client-custom" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">CLIENTE AVULSO</label>
-                <input type="text" id="budget-client-custom" value="${escapeHTML(b.clientId ? '' : (b.customClientName || ''))}" oninput="updateBudgetCustomClientName(this.value)" placeholder="Digite um cliente avulso..."
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
-              </div>
-            </div>
-
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="min-w-0">
                 <label for="budget-service-title" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Assunto / Serviço <span class="text-red-500">*</span></label>
@@ -9796,9 +10033,31 @@
               </div>
             </div>
 
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div class="min-w-0">
+                <label for="budget-client-select" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Selecionar Cliente Cadastrado</label>
+                <select id="budget-client-select" onchange="selectBudgetClient(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
+                  <option value="">Escolha um cliente</option>
+                  ${sortedClients.map(c => `
+                    <option value="${escapeHTML(String(c.id))}" ${String(b.clientId || '') === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
+                  `).join('')}
+                </select>
+              </div>
+              <div class="min-w-0">
+                <label for="budget-client-custom" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">CLIENTE AVULSO</label>
+                <input type="text" id="budget-client-custom" value="${escapeHTML(b.clientId ? '' : (b.customClientName || ''))}" oninput="updateBudgetCustomClientName(this.value)" placeholder="Digite um cliente avulso..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
+              </div>
+            </div>
+
             <div>
               <label for="budget-client-phone" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Telefone / WhatsApp do Cliente (Opcional)</label>
-              <input type="tel" id="budget-client-phone" inputmode="tel" value="${escapeHTML(b.clientPhone || '')}" oninput="updateBudgetField('clientPhone', this.value)" placeholder="(00) 00000-0000"
+              <input type="tel" id="budget-client-phone" inputmode="tel" autocomplete="tel" maxlength="15"
+                value="${escapeHTML(maskPhone(b.clientPhone || ''))}"
+                data-prev-phone="${escapeHTML(maskPhone(b.clientPhone || ''))}"
+                onfocus="this.dataset.prevPhone = this.value"
+                oninput="const f = handlePhoneInput(this, event); updateBudgetField('clientPhone', f)"
+                placeholder="(00) 00000-0000"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:ring-2 focus:ring-[#0a7396] outline-none" />
             </div>
           </div>
@@ -10668,8 +10927,9 @@
 
                   <div>
                     <label for="opt-comp-phone" class="block text-xs font-bold text-slate-500 uppercase mb-1">Telefone de Contato / WhatsApp</label>
-                    <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone" value="${escapeHTML(comp.phone)}"
-                      data-prev-phone="${escapeHTML(comp.phone)}"
+                    <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone" maxlength="15"
+                      value="${escapeHTML(maskPhone(comp.phone || ''))}"
+                      data-prev-phone="${escapeHTML(maskPhone(comp.phone || ''))}"
                       ${companyEditMode ? '' : 'disabled'}
                       onfocus="this.dataset.prevPhone = this.value"
                       oninput="const f = handlePhoneInput(this, event); updateCompanyField('phone', f)"
@@ -11015,7 +11275,7 @@
       e.preventDefault();
       if (!companyEditMode) return;
       const name = document.getElementById('opt-comp-name').value.trim();
-      const phone = document.getElementById('opt-comp-phone').value.trim();
+      const phone = maskPhone(document.getElementById('opt-comp-phone').value.trim());
       state.company.name = name;
       state.company.phone = phone;
       state.company.updatedAt = new Date().toISOString();
@@ -11481,6 +11741,7 @@
         clients: Array.isArray(state.clients) ? state.clients : [],
         reminderLogs: Array.isArray(state.reminderLogs) ? state.reminderLogs : [],
         stockItems: Array.isArray(state.stockItems) ? state.stockItems : [],
+        stockClientCharges: Array.isArray(state.stockClientCharges) ? state.stockClientCharges : [],
         orderHistory: Array.isArray(state.orderHistory) ? state.orderHistory : [],
         reminderSettings: state.reminderSettings || null,
         routePlanner: state.routePlanner || null,
@@ -11871,6 +12132,7 @@
           clients: normalizedClients,
           reminderLogs: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.reminderLogs)) ? parsed.reminderLogs : null,
           stockItems: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.stockItems)) ? parsed.stockItems : null,
+          stockClientCharges: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.stockClientCharges)) ? parsed.stockClientCharges : null,
           orderHistory: (parsed && !Array.isArray(parsed) && Array.isArray(parsed.orderHistory)) ? parsed.orderHistory : null,
           company: (parsed && !Array.isArray(parsed) && parsed.company && typeof parsed.company === 'object') ? parsed.company : null,
           reminderSettings: (parsed && !Array.isArray(parsed) && parsed.reminderSettings && typeof parsed.reminderSettings === 'object') ? parsed.reminderSettings : null,
@@ -11961,6 +12223,9 @@
         if (Array.isArray(backup.stockItems)) {
           state.stockItems = backup.stockItems.map((it, idx) => normalizeStockItem(it, idx)).filter(Boolean);
         }
+        if (Array.isArray(backup.stockClientCharges)) {
+          state.stockClientCharges = backup.stockClientCharges.map((ch, idx) => normalizeStockClientCharge(ch, idx)).filter(Boolean);
+        }
         if (Array.isArray(backup.orderHistory)) {
           state.orderHistory = backup.orderHistory;
         }
@@ -11978,7 +12243,7 @@
       if (backup.company && (!state.company.name && !state.company.phone && !state.company.logo)) {
         state.company = {
           name: String(backup.company.name || ''),
-          phone: String(backup.company.phone || ''),
+          phone: maskPhone(String(backup.company.phone || '')),
           logo: backup.company.logo || null,
           updatedAt: new Date().toISOString()
         };
@@ -11997,6 +12262,9 @@
       }
       if (Array.isArray(backup.stockItems)) {
         state.stockItemsUpdatedAt = restoreNowIso;
+      }
+      if (Array.isArray(backup.stockClientCharges)) {
+        state.stockClientChargesUpdatedAt = restoreNowIso;
       }
       state.clients = (state.clients || []).map(c => ({ ...c, updatedAt: restoreNowIso }));
       if (mode === 'replace') {
@@ -12083,7 +12351,9 @@
 
           <div>
             <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Telefone / WhatsApp <span class="text-red-500">*</span></label>
-            <input type="tel" id="welcome-comp-phone" required oninput="this.value = maskPhone(this.value)" placeholder="(00) 00000-0000"
+            <input type="tel" id="welcome-comp-phone" inputmode="tel" autocomplete="tel" maxlength="15" required
+              onfocus="this.dataset.prevPhone = this.value"
+              oninput="handlePhoneInput(this, event)" placeholder="(00) 00000-0000"
               class="w-full px-3.5 py-3 rounded-xl border border-slate-200 focus:border-[#0a7396] focus:ring-2 focus:ring-sky-200 outline-none text-sm font-semibold text-[#0f2530]" />
           </div>
 
@@ -12187,7 +12457,7 @@
     function saveWelcomeOnboarding(e) {
       e.preventDefault();
       const name = document.getElementById('welcome-comp-name').value.trim();
-      const phone = document.getElementById('welcome-comp-phone').value.trim();
+      const phone = maskPhone(document.getElementById('welcome-comp-phone').value.trim());
       if (!name) return;
 
       const nowIso = new Date().toISOString();
@@ -12736,27 +13006,39 @@
       }
 
       const dueForSchedule = [];
+      const resolveStageForDiff = (diff) => {
+        if (diff === -3 && cfg.days3Before) return { stageKey: '3d', stageLabel: '3 dias antes' };
+        if (diff === -1 && cfg.days1Before) return { stageKey: '1d', stageLabel: '1 dia antes' };
+        if (diff === 0 && cfg.onDueDate) return { stageKey: '0d', stageLabel: 'No dia do vencimento' };
+        return null;
+      };
+
       state.clients.forEach(client => {
         if (!client.whatsappReminders) return;
         const phone = cleanPhoneForWhatsApp(client.whatsapp);
         if (!phone) return;
-        const diff = getOverdueDays(client.dueDate);
-        let stageKey = null;
-        let stageLabel = null;
-        if (diff === -3 && cfg.days3Before) {
-          stageKey = '3d';
-          stageLabel = '3 dias antes';
-        } else if (diff === -1 && cfg.days1Before) {
-          stageKey = '1d';
-          stageLabel = '1 dia antes';
-        } else if (diff === 0 && cfg.onDueDate) {
-          stageKey = '0d';
-          stageLabel = 'No dia do vencimento';
+
+        const dueStage = resolveStageForDiff(getOverdueDays(client.dueDate));
+        if (dueStage) {
+          const dispatchKey = `${client.id}_${client.dueDate}_${dueStage.stageKey}`;
+          if (!cfg.autoDispatchedKeys.includes(dispatchKey)) {
+            dueForSchedule.push({ client, stageLabel: dueStage.stageLabel, dispatchKey, targetDate: client.dueDate });
+          }
         }
-        if (!stageKey) return;
-        const dispatchKey = `${client.id}_${client.dueDate}_${stageKey}`;
-        if (cfg.autoDispatchedKeys.includes(dispatchKey)) return;
-        dueForSchedule.push({ client, stageLabel, dispatchKey });
+
+        const extraDates = Array.from(new Set(
+          getClientPendingStockCharges(client.id)
+            .map(ch => ch.date)
+            .filter(d => d && d !== String(client.dueDate || '').slice(0, 10))
+        ));
+        extraDates.forEach(stockDate => {
+          const stkStage = resolveStageForDiff(getOverdueDays(stockDate));
+          if (!stkStage) return;
+          const dispatchKey = `${client.id}_stk_${stockDate}_${stkStage.stageKey}`;
+          if (!cfg.autoDispatchedKeys.includes(dispatchKey)) {
+            dueForSchedule.push({ client, stageLabel: stkStage.stageLabel, dispatchKey, targetDate: stockDate });
+          }
+        });
       });
 
       if (dueForSchedule.length === 0) return;
@@ -12767,10 +13049,10 @@
       isRunningScheduledDispatch = true;
       try {
         let sentCount = 0;
-        for (const { client, stageLabel, dispatchKey } of dueForSchedule) {
+        for (const { client, stageLabel, dispatchKey, targetDate } of dueForSchedule) {
           const phone = cleanPhoneForWhatsApp(client.whatsapp);
           if (!phone) continue;
-          const message = buildReminderMessage(client);
+          const message = buildReminderMessage(client, targetDate);
           const result = await dispatchWhatsAppViaServer(phone, message);
           if (result.ok) {
             sentCount += 1;
@@ -12779,7 +13061,7 @@
               id: 'rem_' + Date.now() + '_' + client.id + '_' + Math.random().toString(36).slice(2, 5),
               clientId: client.id,
               clientName: client.name,
-              dueDateCycle: client.dueDate,
+              dueDateCycle: targetDate || client.dueDate,
               stage: stageLabel,
               sentAt: new Date().toISOString(),
               method: `Automático (${sendTime})`
@@ -13395,7 +13677,8 @@
         const prevReminderStr = JSON.stringify(state.reminderSettings || {});
         const prevExtrasStr = JSON.stringify({
           reminderLogs: state.reminderLogs || [],
-          stockItems: state.stockItems || []
+          stockItems: state.stockItems || [],
+          stockClientCharges: state.stockClientCharges || []
         });
 
         const nextClients = Array.isArray(payload.clientes)
@@ -13410,6 +13693,8 @@
           const previousReminderLogsUpdatedAt = state.reminderLogsUpdatedAt;
           const previousStockItems = state.stockItems;
           const previousStockItemsUpdatedAt = state.stockItemsUpdatedAt;
+          const previousStockClientCharges = state.stockClientCharges;
+          const previousStockClientChargesUpdatedAt = state.stockClientChargesUpdatedAt;
           const previousTheme = state.theme;
           const previousOrder = state.currentOrder;
           const previousBudget = state.currentBudget;
@@ -13478,6 +13763,24 @@
                 : (previousStockItemsUpdatedAt || '');
           }
 
+          // Timestamp-safe merge for Stock Client Charges
+          const prevChargesTs = parseReminderTemplateTimestampMs(previousStockClientChargesUpdatedAt);
+          const incChargesTs = parseReminderTemplateTimestampMs(payload.appData.stockClientChargesUpdatedAt);
+          if (prevChargesTs > incChargesTs && Array.isArray(previousStockClientCharges)) {
+            merged.stockClientCharges = previousStockClientCharges;
+            merged.stockClientChargesUpdatedAt = previousStockClientChargesUpdatedAt;
+          } else {
+            if (Array.isArray(payload.appData.stockClientCharges)) {
+              merged.stockClientCharges = payload.appData.stockClientCharges.map((ch, idx) => normalizeStockClientCharge(ch, idx)).filter(Boolean);
+            } else if (Array.isArray(previousStockClientCharges) && previousStockClientCharges.length > 0 && !incChargesTs) {
+              merged.stockClientCharges = previousStockClientCharges;
+            }
+            merged.stockClientChargesUpdatedAt =
+              typeof payload.appData.stockClientChargesUpdatedAt === 'string'
+                ? payload.appData.stockClientChargesUpdatedAt
+                : (previousStockClientChargesUpdatedAt || '');
+          }
+
           merged.routePlanner = mergeRoutePlannerState(previousRoutePlanner, merged.routePlanner);
           state = merged;
         } else {
@@ -13491,7 +13794,8 @@
           prevReminderStr !== JSON.stringify(state.reminderSettings || {}) ||
           prevExtrasStr !== JSON.stringify({
             reminderLogs: state.reminderLogs || [],
-            stockItems: state.stockItems || []
+            stockItems: state.stockItems || [],
+            stockClientCharges: state.stockClientCharges || []
           });
 
         const wasInitialLoading = cloudSyncState.initialLoading;

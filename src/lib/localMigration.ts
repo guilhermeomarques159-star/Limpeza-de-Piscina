@@ -190,6 +190,7 @@ export function hasMeaningfulPreLoginState(
 
   if (Array.isArray(rawState.reminderLogs) && rawState.reminderLogs.length > 0) return true;
   if (Array.isArray(rawState.stockItems) && rawState.stockItems.length > 0) return true;
+  if (Array.isArray(rawState.stockClientCharges) && rawState.stockClientCharges.length > 0) return true;
   if (Array.isArray(rawState.orderHistory) && rawState.orderHistory.length > 0) return true;
   if (hasNonEmptyOrder(rawState.currentOrder)) return true;
   if (hasNonEmptyBudget(rawState.currentBudget)) return true;
@@ -228,11 +229,19 @@ function buildMigrationSnapshotFromRaw(
   const stockItemsUpdatedAt =
     typeof rawState.stockItemsUpdatedAt === 'string' ? rawState.stockItemsUpdatedAt : '';
 
+  const stockClientCharges = Array.isArray(rawState.stockClientCharges)
+    ? (rawState.stockClientCharges as Array<Record<string, unknown>>)
+    : [];
+  const stockClientChargesUpdatedAt =
+    typeof rawState.stockClientChargesUpdatedAt === 'string' ? rawState.stockClientChargesUpdatedAt : '';
+
   const hasExtras =
     reminderLogs.length > 0 ||
     Boolean(reminderLogsUpdatedAt) ||
     stockItems.length > 0 ||
-    Boolean(stockItemsUpdatedAt);
+    Boolean(stockItemsUpdatedAt) ||
+    stockClientCharges.length > 0 ||
+    Boolean(stockClientChargesUpdatedAt);
 
   return normalizeSnapshot(
     {
@@ -253,6 +262,8 @@ function buildMigrationSnapshotFromRaw(
               ...(reminderLogsUpdatedAt ? { reminderLogsUpdatedAt } : {}),
               ...(stockItems.length > 0 || stockItemsUpdatedAt ? { stockItems } : {}),
               ...(stockItemsUpdatedAt ? { stockItemsUpdatedAt } : {}),
+              ...(stockClientCharges.length > 0 || stockClientChargesUpdatedAt ? { stockClientCharges } : {}),
+              ...(stockClientChargesUpdatedAt ? { stockClientChargesUpdatedAt } : {}),
               updatedAt: nowIso,
             },
           }
@@ -467,6 +478,12 @@ export function seedPreLoginLocalDataForAccount(userEmail: string, deviceId: str
       ? {
           stockItems: finalQueuedSnapshot.appExtras.stockItems,
           stockItemsUpdatedAt: finalQueuedSnapshot.appExtras.stockItemsUpdatedAt || '',
+        }
+      : {}),
+    ...(finalQueuedSnapshot.appExtras?.stockClientCharges
+      ? {
+          stockClientCharges: finalQueuedSnapshot.appExtras.stockClientCharges,
+          stockClientChargesUpdatedAt: finalQueuedSnapshot.appExtras.stockClientChargesUpdatedAt || '',
         }
       : {}),
     ...(chosenOrder ? { currentOrder: chosenOrder } : {}),
