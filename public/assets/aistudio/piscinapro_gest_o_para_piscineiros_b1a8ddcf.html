@@ -1355,6 +1355,41 @@
       65%  { transform: scale(0.88) rotate(-8deg); opacity: 0.65; }
     }
 
+    @keyframes piscineiroBodyLoadLoop {
+      0%, 100% { transform: rotate(0deg) translateX(0px); }
+      25%      { transform: rotate(-3.6deg) translateX(-1.5px); }
+      50%      { transform: rotate(0deg) translateX(0px); }
+      75%      { transform: rotate(2.4deg) translateX(0.9px); }
+    }
+    @keyframes piscineiroArmLoadLoop {
+      0%, 100% { transform: rotate(0deg) translateX(0px); }
+      25%      { transform: rotate(-5.4deg) translateX(-2px); }
+      50%      { transform: rotate(0deg) translateX(0px); }
+      75%      { transform: rotate(3.6deg) translateX(1.3px); }
+    }
+    @keyframes piscineiroWaveLoadLoop {
+      0%, 100% { transform: translateX(0px); opacity: 1; }
+      25%      { transform: translateX(-3px); opacity: 0.85; }
+      50%      { transform: translateX(0px); opacity: 1; }
+      75%      { transform: translateX(2.5px); opacity: 0.9; }
+    }
+
+    #header-piscineiro-scene.piscineiro-is-loading .piscineiro-body-lean {
+      animation: piscineiroBodyLoadLoop 1.25s ease-in-out infinite;
+    }
+    #header-piscineiro-scene.piscineiro-is-loading .piscineiro-arm-pole {
+      animation: piscineiroArmLoadLoop 1.25s ease-in-out infinite;
+    }
+    #header-piscineiro-scene.piscineiro-is-loading .piscineiro-water-ripples {
+      animation: piscineiroWaveLoadLoop 1.25s ease-in-out infinite;
+    }
+    #header-piscineiro-scene.piscineiro-is-loading .piscineiro-leaf {
+      animation: piscineiroLeafBob 1.25s ease-in-out infinite;
+    }
+    #header-piscineiro-scene.piscineiro-is-loading .piscineiro-sparkles {
+      animation: piscineiroSparkleTwinkle 1.25s ease-in-out infinite;
+    }
+
     #header-piscineiro-scene.piscineiro-is-animating .piscineiro-body-lean {
       animation: piscineiroBodySkim 2.1s cubic-bezier(0.42, 0, 0.25, 1) 1;
     }
@@ -1439,6 +1474,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      #header-piscineiro-scene.piscineiro-is-loading *,
       #header-piscineiro-scene.piscineiro-is-animating *,
       #header-piscineiro-scene.piscineiro-is-releasing *,
       #header-piscineiro-scene.piscineiro-is-pulling *,
@@ -1636,7 +1672,7 @@
         </div>
 
         <!-- Minimalist Pool Technician (Piscineiro com peneira) filling top-right header space -->
-        <div id="header-piscineiro-scene" class="piscineiro-is-animating shrink-0 pointer-events-none select-none flex items-end h-10 w-[82px] sm:h-12 sm:w-[118px] md:w-[132px]" aria-hidden="true">
+        <div id="header-piscineiro-scene" class="piscineiro-is-loading shrink-0 pointer-events-none select-none flex items-end h-10 w-[82px] sm:h-12 sm:w-[118px] md:w-[132px]" aria-hidden="true">
           <svg viewBox="0 0 116 48" class="w-full h-full overflow-visible" fill="none" xmlns="http://www.w3.org/2000/svg">
             <!-- Subtle pool edge deck on the right -->
             <rect x="66" y="40.5" width="44" height="3.5" rx="1.75" class="piscineiro-deck" opacity="0.75"/>
@@ -1847,6 +1883,8 @@
     let pendingMutationSeq = 0;
     let hasInitialTabMounted = false;
     let pageEntrySyncSeq = 0;
+    let isPageEntrySyncing = false;
+    let isPullRefreshing = false;
 
     let cloudSyncState = {
       initialLoading: HAS_PARENT_SHELL,
@@ -1872,6 +1910,12 @@
       error: null,
       devices: []
     };
+
+    function refreshPiscineiroLoadingState() {
+      if (typeof window.syncPiscineiroLoadingAnimation === 'function') {
+        window.syncPiscineiroLoadingAnimation();
+      }
+    }
 
     // Helper: Get ISO date string YYYY-MM-DD relative to today
     function getRelativeDateISO(daysOffset) {
@@ -1922,7 +1966,7 @@
         stockClientChargesUpdatedAt: '',
         currentOrder: {
           type: 'cliente', // 'cliente' or 'loja'
-          listType: '', // '' | 'Produtos' | 'Estoque'
+          listType: 'Produtos', // 'Produtos' | 'Estoque'
           stockPaymentDate: '',
           stockSaleQuantities: {}, // { stockId: number }
           clientId: '',
@@ -2126,7 +2170,7 @@
         currentOrder: {
           ...def.currentOrder,
           ...parsedOrder,
-          listType: parsedOrder.listType === 'Produtos' || parsedOrder.listType === 'Estoque' ? parsedOrder.listType : '',
+          listType: parsedOrder.listType === 'Estoque' ? 'Estoque' : 'Produtos',
           stockPaymentDate: typeof parsedOrder.stockPaymentDate === 'string' ? parsedOrder.stockPaymentDate : '',
           stockSaleQuantities: (parsedOrder.stockSaleQuantities && typeof parsedOrder.stockSaleQuantities === 'object' && !Array.isArray(parsedOrder.stockSaleQuantities))
             ? { ...parsedOrder.stockSaleQuantities }
@@ -2326,13 +2370,16 @@
         const timer = setTimeout(() => {
           pendingCloudRequests.delete(requestId);
           resolve({ ok: false, error: 'Tempo limite excedido na sincronização com a nuvem.' });
+          refreshPiscineiroLoadingState();
         }, timeoutMs);
 
         pendingCloudRequests.set(requestId, (resp) => {
           clearTimeout(timer);
           resolve(resp);
+          setTimeout(refreshPiscineiroLoadingState, 0);
         });
 
+        refreshPiscineiroLoadingState();
         window.parent.postMessage(
           { ...payload, type, requestId },
           window.location.origin
@@ -2630,9 +2677,7 @@
       }
       saveLocalWorkingState();
       updatePendingSyncBadge();
-      if (typeof triggerPiscineiroAnimation === 'function') {
-        triggerPiscineiroAnimation();
-      }
+      refreshPiscineiroLoadingState();
       applyTheme(state.theme);
       warmSquareLogoCache();
       updateHeader();
@@ -2656,6 +2701,7 @@
         cloudSyncState.ready = true;
         cloudSyncState.syncing = true;
         cloudSyncState.error = null;
+        refreshPiscineiroLoadingState();
         updatePendingSyncBadge();
         applyTheme(state.theme);
         warmSquareLogoCache();
@@ -2664,18 +2710,23 @@
         renderCurrentView();
 
         const seqAtStart = pendingMutationSeq;
-        const syncResp = await sendCloudBridgeRequest(
-          'GM_SYNC_NOW',
-          {
-            snapshot: buildDeviceSyncSnapshot(),
-            hasPendingChanges: true,
-            source: 'manual'
-          },
-          30000
-        );
-        cloudSyncState.syncing = false;
-        if (syncResp && syncResp.syncState) {
-          deviceSyncUiState = { ...deviceSyncUiState, ...syncResp.syncState };
+        let syncResp = null;
+        try {
+          syncResp = await sendCloudBridgeRequest(
+            'GM_SYNC_NOW',
+            {
+              snapshot: buildDeviceSyncSnapshot(),
+              hasPendingChanges: true,
+              source: 'manual'
+            },
+            30000
+          );
+        } finally {
+          cloudSyncState.syncing = false;
+          if (syncResp && syncResp.syncState) {
+            deviceSyncUiState = { ...deviceSyncUiState, ...syncResp.syncState };
+          }
+          refreshPiscineiroLoadingState();
         }
         if (syncResp && syncResp.ok) {
           clearPendingSyncChanges(seqAtStart);
@@ -2694,10 +2745,15 @@
       }
       cloudSyncState.syncing = true;
       cloudSyncState.error = null;
+      refreshPiscineiroLoadingState();
       renderCurrentView();
 
-      const resp = await sendCloudBridgeRequest('GM_CLOUD_LOAD_REQUEST');
-      cloudSyncState.syncing = false;
+      let resp = null;
+      try {
+        resp = await sendCloudBridgeRequest('GM_CLOUD_LOAD_REQUEST');
+      } finally {
+        cloudSyncState.syncing = false;
+      }
 
       if (resp && resp.ok) {
         hasPendingSyncChanges = false;
@@ -2708,6 +2764,7 @@
         cloudSyncState.initialLoading = false;
         cloudSyncState.ready = true;
         cloudSyncState.error = null;
+        refreshPiscineiroLoadingState();
         updatePendingSyncBadge();
         applyTheme(state.theme);
         warmSquareLogoCache();
@@ -2721,9 +2778,10 @@
       } else {
         cloudSyncState.initialLoading = false;
         cloudSyncState.error = (resp && resp.error) || 'Não foi possível carregar os clientes da nuvem.';
+        refreshPiscineiroLoadingState();
         renderCurrentView();
         if (!silent) {
-          showToast(cloudSyncState.error, 'error');
+          showToast(cloudSyncState.error, 'error', { animateMascot: false });
         }
       }
     }
@@ -2731,33 +2789,45 @@
     async function syncClientToCloud(clientObj, isCreate = false) {
       if (!HAS_PARENT_SHELL) return { ok: true, cliente: clientObj };
       cloudSyncState.syncing = true;
-      const resp = await sendCloudBridgeRequest('GM_CLOUD_CLIENT_SAVE', {
-        cliente: clientObj,
-        isCreate
-      });
-      cloudSyncState.syncing = false;
-      return resp;
+      refreshPiscineiroLoadingState();
+      try {
+        return await sendCloudBridgeRequest('GM_CLOUD_CLIENT_SAVE', {
+          cliente: clientObj,
+          isCreate
+        });
+      } finally {
+        cloudSyncState.syncing = false;
+        refreshPiscineiroLoadingState();
+      }
     }
 
     async function deleteClientFromCloud(clientId) {
       if (!HAS_PARENT_SHELL) return { ok: true };
       cloudSyncState.syncing = true;
-      const resp = await sendCloudBridgeRequest('GM_CLOUD_CLIENT_DELETE', {
-        clientId
-      });
-      cloudSyncState.syncing = false;
-      return resp;
+      refreshPiscineiroLoadingState();
+      try {
+        return await sendCloudBridgeRequest('GM_CLOUD_CLIENT_DELETE', {
+          clientId
+        });
+      } finally {
+        cloudSyncState.syncing = false;
+        refreshPiscineiroLoadingState();
+      }
     }
 
     async function syncBulkClientsToCloud(clientsList, mode = 'replace') {
       if (!HAS_PARENT_SHELL) return { ok: true, clientes: clientsList };
       cloudSyncState.syncing = true;
-      const resp = await sendCloudBridgeRequest('GM_CLOUD_CLIENTS_BULK', {
-        clientes: clientsList,
-        mode
-      });
-      cloudSyncState.syncing = false;
-      return resp;
+      refreshPiscineiroLoadingState();
+      try {
+        return await sendCloudBridgeRequest('GM_CLOUD_CLIENTS_BULK', {
+          clientes: clientsList,
+          mode
+        });
+      } finally {
+        cloudSyncState.syncing = false;
+        refreshPiscineiroLoadingState();
+      }
     }
 
     // =========================================================================
@@ -3097,14 +3167,14 @@
 
     let toastHideTimer = null;
     let toastRemoveTimer = null;
-    function showToast(message, type = 'success') {
+    function showToast(message, type = 'success', options = {}) {
       const container = document.getElementById('toast-container');
       if (!container) return;
       if (toastHideTimer) clearTimeout(toastHideTimer);
       if (toastRemoveTimer) clearTimeout(toastRemoveTimer);
       container.innerHTML = '';
 
-      if (typeof window.triggerPiscineiroAnimation === 'function') {
+      if (options?.animateMascot !== false && typeof window.triggerPiscineiroAnimation === 'function') {
         window.triggerPiscineiroAnimation(true);
       }
 
@@ -3323,29 +3393,39 @@
       const mutationSeqAtStart = pendingMutationSeq;
       const hadPending = hasPendingSyncChanges;
       const snapshotToSend = hadPending ? buildDeviceSyncSnapshot() : null;
+      isPageEntrySyncing = true;
+      refreshPiscineiroLoadingState();
 
-      const resp = await sendCloudBridgeRequest(
-        'GM_SYNC_PAGE_ENTER',
-        {
-          tab: targetTab,
-          hasPendingChanges: hadPending,
-          snapshot: snapshotToSend
-        },
-        30000
-      );
+      let resp = null;
+      try {
+        resp = await sendCloudBridgeRequest(
+          'GM_SYNC_PAGE_ENTER',
+          {
+            tab: targetTab,
+            hasPendingChanges: hadPending,
+            snapshot: snapshotToSend
+          },
+          30000
+        );
 
-      if (resp && resp.syncState) {
-        deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
-      }
+        if (resp && resp.syncState) {
+          deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
+        }
 
-      if (resp && resp.ok && seq === pageEntrySyncSeq) {
-        clearPendingSyncChanges(mutationSeqAtStart);
-        if (activeTab === 'opcoes' && optionsSectionsExpanded.backup) {
-          const isEditingDeviceName = document.activeElement && document.activeElement.id === 'opt-sync-device-name';
-          if (!isEditingDeviceName) {
-            renderCurrentView();
+        if (resp && resp.ok && seq === pageEntrySyncSeq) {
+          clearPendingSyncChanges(mutationSeqAtStart);
+          if (activeTab === 'opcoes' && optionsSectionsExpanded.backup) {
+            const isEditingDeviceName = document.activeElement && document.activeElement.id === 'opt-sync-device-name';
+            if (!isEditingDeviceName) {
+              renderCurrentView();
+            }
           }
         }
+      } finally {
+        if (seq === pageEntrySyncSeq) {
+          isPageEntrySyncing = false;
+        }
+        refreshPiscineiroLoadingState();
       }
     }
 
@@ -3359,6 +3439,15 @@
 
       if (activeTab !== tab && (activeTab === 'opcoes' || tab === 'opcoes')) {
         resetOptionsSectionsExpanded();
+      }
+      if (previousTab !== 'produtos' && tab === 'produtos' && state.currentOrder) {
+        const hasStockSaleQty = Boolean(
+          state.currentOrder.stockSaleQuantities &&
+          Object.values(state.currentOrder.stockSaleQuantities).some(q => Number(q) > 0)
+        );
+        if (!hasStockSaleQty && !(state.currentOrder.stockPaymentDate || '').trim()) {
+          state.currentOrder.listType = 'Produtos';
+        }
       }
       activeTab = tab;
       document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -7635,24 +7724,11 @@
     }
 
     function buildOrderListContainerHTML() {
-      const listType = (state.currentOrder && state.currentOrder.listType) || '';
-      if (listType === 'Produtos') {
-        return buildOrderSectionsHTML();
-      }
+      const listType = (state.currentOrder && state.currentOrder.listType) === 'Estoque' ? 'Estoque' : 'Produtos';
       if (listType === 'Estoque') {
         return buildStockSectionsHTML();
       }
-      return `
-        <div class="bg-white rounded-[26px] p-6 border border-dashed border-slate-300 shadow-card text-center space-y-2.5">
-          <div class="w-11 h-11 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center mx-auto">
-            <i data-lucide="list-checks" class="w-5 h-5 stroke-[2.3]"></i>
-          </div>
-          <h3 class="font-display font-bold text-sm sm:text-base text-[#0f2530]">Escolha uma Lista</h3>
-          <p class="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            Selecione uma opção obrigatória na lista acima (<strong>Produtos</strong> ou <strong>Estoque</strong>) para continuar.
-          </p>
-        </div>
-      `;
+      return buildOrderSectionsHTML();
     }
 
     function getClientsSortedAlphabetically() {
@@ -7668,6 +7744,8 @@
     function renderProductsView() {
       const order = state.currentOrder;
       order.type = 'cliente';
+      const activeListType = order.listType === 'Estoque' ? 'Estoque' : 'Produtos';
+      order.listType = activeListType;
       const hasOrderData = hasAnyOrderDraft();
       const sortedClients = getClientsSortedAlphabetically();
 
@@ -7703,17 +7781,20 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="min-w-0">
-                <label for="order-list-type" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Lista <span class="text-red-500">*</span></label>
-                <select id="order-list-type" required onchange="selectOrderListType(this.value)"
-                  class="w-full h-[44px] min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
-                  <option value="">Escolha uma opção...</option>
-                  <option value="Produtos" ${order.listType === 'Produtos' ? 'selected' : ''}>Produtos</option>
-                  <option value="Estoque" ${order.listType === 'Estoque' ? 'selected' : ''}>Estoque</option>
-                </select>
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 gap-1 bg-[#f4f7f8] p-1.5 rounded-2xl border border-slate-200/80" role="group" aria-label="Selecionar tipo de lista">
+                <button type="button" onclick="selectOrderListType('Produtos')"
+                  class="w-full min-w-0 min-h-[42px] py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${activeListType === 'Produtos' ? 'bg-[#084b63] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                  <i data-lucide="clipboard-list" class="w-4 h-4 stroke-[2.5] shrink-0"></i>
+                  <span class="truncate">Produtos/Materiais</span>
+                </button>
+                <button type="button" onclick="selectOrderListType('Estoque')"
+                  class="w-full min-w-0 min-h-[42px] py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${activeListType === 'Estoque' ? 'bg-[#084b63] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                  <i data-lucide="package" class="w-4 h-4 stroke-[2.5] shrink-0"></i>
+                  <span class="truncate">Estoque</span>
+                </button>
               </div>
-              ${order.listType === 'Estoque' ? `
+              ${activeListType === 'Estoque' ? `
                 <div class="min-w-0">
                   <label for="order-stock-payment-date" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Data de Pagamento</label>
                   <input type="date" id="order-stock-payment-date" value="${escapeHTML(order.stockPaymentDate || '')}"
@@ -7749,7 +7830,8 @@
     }
 
     function selectOrderListType(listType) {
-      const normalized = (listType === 'Produtos' || listType === 'Estoque') ? listType : '';
+      const normalized = listType === 'Estoque' ? 'Estoque' : 'Produtos';
+      if (state.currentOrder.listType === normalized) return;
       state.currentOrder.listType = normalized;
       saveState({ markPending: false });
       renderCurrentView();
@@ -8072,7 +8154,7 @@
 
     function hasAnyOrderDraft() {
       const order = state.currentOrder || {};
-      if (order.listType) return true;
+      if (order.listType === 'Estoque') return true;
       if ((order.stockPaymentDate || '').trim()) return true;
       if (order.stockSaleQuantities && Object.values(order.stockSaleQuantities).some(q => Number(q) > 0)) return true;
       if (order.clientId || (order.customClientName || '').trim()) return true;
@@ -8148,7 +8230,7 @@
     }
 
     function resetOrderForm() {
-      state.currentOrder.listType = '';
+      state.currentOrder.listType = 'Produtos';
       state.currentOrder.stockPaymentDate = '';
       state.currentOrder.stockSaleQuantities = {};
       state.currentOrder.clientId = '';
@@ -11482,36 +11564,38 @@
 
     async function connectGoogleDriveSync() {
       if (!HAS_PARENT_SHELL) return;
-      if (typeof window.triggerPiscineiroAnimation === 'function') {
-        window.triggerPiscineiroAnimation(true);
-      }
       const mutationSeqAtStart = pendingMutationSeq;
       deviceSyncUiState.syncing = true;
       deviceSyncUiState.error = null;
+      refreshPiscineiroLoadingState();
       renderCurrentView();
 
-      const resp = await sendCloudBridgeRequest(
-        'GM_SYNC_CONNECT_DRIVE',
-        { snapshot: buildDeviceSyncSnapshot() },
-        45000
-      );
-
-      deviceSyncUiState.syncing = false;
-      if (resp && resp.syncState) {
-        deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
+      let resp = null;
+      try {
+        resp = await sendCloudBridgeRequest(
+          'GM_SYNC_CONNECT_DRIVE',
+          { snapshot: buildDeviceSyncSnapshot() },
+          45000
+        );
+      } finally {
+        deviceSyncUiState.syncing = false;
+        if (resp && resp.syncState) {
+          deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
+        }
+        refreshPiscineiroLoadingState();
       }
 
       if (!resp || !resp.ok) {
         const msg = (resp && resp.error) || 'Falha ao conectar Google Drive.';
         deviceSyncUiState.error = msg;
         renderCurrentView();
-        showToast(msg, 'error');
+        showToast(msg, 'error', { animateMascot: false });
         return;
       }
 
       clearPendingSyncChanges(mutationSeqAtStart);
       renderCurrentView();
-      showToast('Google Drive conectado e sincronizado!');
+      showToast('Google Drive conectado e sincronizado!', 'success', { animateMascot: false });
     }
 
     async function syncDevicesNow() {
@@ -11519,34 +11603,36 @@
         showToast('Faça login para sincronizar com a nuvem.', 'error');
         return;
       }
-      if (typeof window.triggerPiscineiroAnimation === 'function') {
-        window.triggerPiscineiroAnimation(true);
-      }
       const mutationSeqAtStart = pendingMutationSeq;
       const hadPending = hasPendingSyncChanges;
       deviceSyncUiState.syncing = true;
       deviceSyncUiState.error = null;
+      refreshPiscineiroLoadingState();
       renderCurrentView();
 
-      const resp = await sendCloudBridgeRequest(
-        'GM_SYNC_NOW',
-        {
-          snapshot: hadPending ? buildDeviceSyncSnapshot() : null,
-          hasPendingChanges: hadPending
-        },
-        45000
-      );
-
-      deviceSyncUiState.syncing = false;
-      if (resp && resp.syncState) {
-        deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
+      let resp = null;
+      try {
+        resp = await sendCloudBridgeRequest(
+          'GM_SYNC_NOW',
+          {
+            snapshot: hadPending ? buildDeviceSyncSnapshot() : null,
+            hasPendingChanges: hadPending
+          },
+          45000
+        );
+      } finally {
+        deviceSyncUiState.syncing = false;
+        if (resp && resp.syncState) {
+          deviceSyncUiState = { ...deviceSyncUiState, ...resp.syncState };
+        }
+        refreshPiscineiroLoadingState();
       }
 
       if (!resp || !resp.ok) {
         const msg = (resp && resp.error) || 'Não foi possível sincronizar agora.';
         deviceSyncUiState.error = msg;
         renderCurrentView();
-        showToast(msg, 'error');
+        showToast(msg, 'error', { animateMascot: false });
         return;
       }
 
@@ -11555,7 +11641,7 @@
         await loadAdminUsuarios({ silent: true });
       }
       renderCurrentView();
-      showToast('Dados sincronizados com sucesso!');
+      showToast('Dados sincronizados com sucesso!', 'success', { animateMascot: false });
     }
 
     async function saveCurrentDeviceName() {
@@ -13256,6 +13342,7 @@
       if (!window.parent || window.parent === window) {
         adminPanelState.error = 'Abra o aplicativo pela página principal para carregar o Painel Admin.';
         adminPanelState.loading = false;
+        refreshPiscineiroLoadingState();
         if (activeTab === 'admin') renderCurrentView();
         return Promise.resolve();
       }
@@ -13263,6 +13350,7 @@
       if (!silent) {
         adminPanelState.loading = true;
         adminPanelState.error = null;
+        refreshPiscineiroLoadingState();
         if (activeTab === 'admin') renderCurrentView();
       }
 
@@ -13274,6 +13362,7 @@
             if (!silent) {
               adminPanelState.loading = false;
               adminPanelState.error = 'Tempo limite excedido ao carregar usuários. Tente novamente.';
+              refreshPiscineiroLoadingState();
               if (activeTab === 'admin') renderCurrentView();
             }
           }
@@ -13291,6 +13380,7 @@
             adminPanelState.error = (resp && resp.error) || 'Não foi possível carregar os usuários.';
             if (activeTab === 'admin') renderCurrentView();
           }
+          refreshPiscineiroLoadingState();
           resolve();
         });
 
@@ -13608,13 +13698,17 @@
           activeReminderScopeEmail = '';
           pendingReminderTemplateReset = false;
           hasPendingSyncChanges = false;
+          isPageEntrySyncing = false;
           clearLocalWorkingState();
           updatePendingSyncBadge();
           cloudSyncState.ready = false;
+          cloudSyncState.syncing = false;
           cloudSyncState.initialLoading = true;
           cloudSyncState.loadedForEmail = '';
           cloudSyncState.hasCheckedOnboarding = false;
+          deviceSyncUiState.syncing = false;
           state = getDefaultState();
+          refreshPiscineiroLoadingState();
         } else if (cloudSyncState.loadedForEmail !== nextEmail || prevEmail !== nextEmail) {
           activeReminderScopeEmail = nextEmail.trim().toLowerCase();
           pendingReminderTemplateReset = false;
@@ -13622,6 +13716,7 @@
           cloudSyncState.ready = false;
           cloudSyncState.initialLoading = true;
           cloudSyncState.hasCheckedOnboarding = false;
+          refreshPiscineiroLoadingState();
           void loadCloudDataForUser();
         }
 
@@ -13647,18 +13742,12 @@
       }
 
       if (payload.type === 'GM_SYNC_STATE_PUSH' && payload.syncState && typeof payload.syncState === 'object') {
-        const prevSyncing = Boolean(deviceSyncUiState.syncing);
-        const prevLastSyncAt = deviceSyncUiState.lastSyncAt || '';
         const isEditingDeviceName = document.activeElement && document.activeElement.id === 'opt-sync-device-name';
         deviceSyncUiState = {
           ...deviceSyncUiState,
           ...payload.syncState
         };
-        const syncStarted = !prevSyncing && Boolean(deviceSyncUiState.syncing);
-        const syncFinished = !deviceSyncUiState.syncing && Boolean(deviceSyncUiState.lastSyncAt) && deviceSyncUiState.lastSyncAt !== prevLastSyncAt;
-        if ((syncStarted || syncFinished) && typeof window.triggerPiscineiroAnimation === 'function') {
-          window.triggerPiscineiroAnimation();
-        }
+        refreshPiscineiroLoadingState();
         if (activeTab === 'opcoes' && optionsSectionsExpanded.backup && !isEditingDeviceName) {
           renderCurrentView();
         }
@@ -13804,9 +13893,7 @@
         cloudSyncState.syncing = false;
         saveLocalWorkingState();
         updatePendingSyncBadge();
-        if (typeof window.triggerPiscineiroAnimation === 'function') {
-          window.triggerPiscineiroAnimation();
-        }
+        refreshPiscineiroLoadingState();
         applyTheme(state.theme);
         warmSquareLogoCache();
         updateHeader();
@@ -13840,6 +13927,7 @@
           adminPanelState.loading = false;
           adminPanelState.loadedOnce = true;
           adminPanelState.error = null;
+          refreshPiscineiroLoadingState();
           applyAdminUsuariosUpdate(payload.usuarios, payload.uniqueDevicesCount);
         }
       }
@@ -14035,10 +14123,100 @@
       const PTR_THRESHOLD = 46;
       let piscineiroSettleTimer = null;
       let piscineiroReleaseTimer = null;
+      let piscineiroStopTimer = null;
+      let piscineiroStopListener = null;
+      let piscineiroWasBusy = false;
+      let lastPiscineiroBusyEndedAt = 0;
+
+      function isPiscineiroBusy() {
+        return Boolean(
+          (HAS_PARENT_SHELL && !appAuthState.user) ||
+          cloudSyncState.initialLoading ||
+          cloudSyncState.syncing ||
+          deviceSyncUiState.syncing ||
+          isPageEntrySyncing ||
+          isPullRefreshing ||
+          adminPanelState.loading ||
+          pendingCloudRequests.size > 0
+        );
+      }
+
+      function clearPiscineiroPendingStop() {
+        if (piscineiroStopTimer) {
+          clearTimeout(piscineiroStopTimer);
+          piscineiroStopTimer = null;
+        }
+        if (piscineiroStopListener) {
+          const el = document.getElementById('header-piscineiro-scene');
+          const bodyLean = el ? el.querySelector('.piscineiro-body-lean') : null;
+          if (bodyLean) {
+            bodyLean.removeEventListener('animationiteration', piscineiroStopListener);
+          }
+          piscineiroStopListener = null;
+        }
+      }
+
+      function syncPiscineiroLoadingAnimation() {
+        const el = document.getElementById('header-piscineiro-scene');
+        if (!el) return;
+        const busy = isPiscineiroBusy();
+        const reducedMotion = Boolean(
+          prefersReducedMotion ||
+          (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        );
+        if (reducedMotion) {
+          clearPiscineiroPendingStop();
+          el.classList.remove('piscineiro-is-loading', 'piscineiro-is-animating');
+          return;
+        }
+        if (el.classList.contains('piscineiro-is-pulling') || el.classList.contains('piscineiro-is-releasing')) {
+          return;
+        }
+
+        if (busy) {
+          piscineiroWasBusy = true;
+          clearPiscineiroPendingStop();
+          el.classList.remove('piscineiro-is-animating', 'piscineiro-is-settling');
+          if (!el.classList.contains('piscineiro-is-loading')) {
+            el.classList.add('piscineiro-is-loading');
+          }
+          return;
+        }
+
+        if (piscineiroWasBusy) {
+          piscineiroWasBusy = false;
+          lastPiscineiroBusyEndedAt = Date.now();
+        }
+
+        if (!el.classList.contains('piscineiro-is-loading')) return;
+
+        const bodyLean = el.querySelector('.piscineiro-body-lean');
+        const animName = bodyLean ? window.getComputedStyle(bodyLean).animationName : 'none';
+        if (!bodyLean || !animName || animName === 'none' || document.hidden) {
+          clearPiscineiroPendingStop();
+          el.classList.remove('piscineiro-is-loading');
+          return;
+        }
+
+        if (piscineiroStopTimer !== null) return;
+
+        const finishCycleStop = () => {
+          clearPiscineiroPendingStop();
+          if (!isPiscineiroBusy()) {
+            el.classList.remove('piscineiro-is-loading');
+          }
+        };
+
+        piscineiroStopListener = finishCycleStop;
+        bodyLean.addEventListener('animationiteration', finishCycleStop, { once: true });
+        piscineiroStopTimer = setTimeout(finishCycleStop, 1350);
+      }
+      window.syncPiscineiroLoadingAnimation = syncPiscineiroLoadingAnimation;
 
       function updatePiscineiroPullProgress(progress) {
         const el = document.getElementById('header-piscineiro-scene');
         if (!el || prefersReducedMotion) return;
+        clearPiscineiroPendingStop();
         if (piscineiroSettleTimer) {
           clearTimeout(piscineiroSettleTimer);
           piscineiroSettleTimer = null;
@@ -14047,7 +14225,7 @@
           clearTimeout(piscineiroReleaseTimer);
           piscineiroReleaseTimer = null;
         }
-        el.classList.remove('piscineiro-is-animating', 'piscineiro-is-settling', 'piscineiro-is-releasing');
+        el.classList.remove('piscineiro-is-loading', 'piscineiro-is-animating', 'piscineiro-is-settling', 'piscineiro-is-releasing');
         el.classList.add('piscineiro-is-pulling');
         el.style.setProperty('--pull-progress', String(Math.max(0, Math.min(1.15, progress)).toFixed(3)));
       }
@@ -14062,6 +14240,7 @@
         piscineiroSettleTimer = setTimeout(() => {
           piscineiroSettleTimer = null;
           el.classList.remove('piscineiro-is-settling');
+          syncPiscineiroLoadingAnimation();
         }, 360);
       }
 
@@ -14069,6 +14248,7 @@
         const el = document.getElementById('header-piscineiro-scene');
         if (!el) return;
         lastPiscineiroAnimAt = Date.now();
+        clearPiscineiroPendingStop();
         if (piscineiroSettleTimer) {
           clearTimeout(piscineiroSettleTimer);
           piscineiroSettleTimer = null;
@@ -14079,13 +14259,14 @@
         }
         el.style.setProperty('--pull-release-p', String(Math.max(0.4, Math.min(1.15, progress || 1)).toFixed(3)));
         el.style.removeProperty('--pull-progress');
-        el.classList.remove('piscineiro-is-pulling', 'piscineiro-is-settling', 'piscineiro-is-animating', 'piscineiro-is-releasing');
+        el.classList.remove('piscineiro-is-pulling', 'piscineiro-is-settling', 'piscineiro-is-loading', 'piscineiro-is-animating', 'piscineiro-is-releasing');
         void el.offsetWidth;
         el.classList.add('piscineiro-is-releasing');
         piscineiroReleaseTimer = setTimeout(() => {
           piscineiroReleaseTimer = null;
           el.classList.remove('piscineiro-is-releasing');
           el.style.removeProperty('--pull-release-p');
+          syncPiscineiroLoadingAnimation();
         }, 1720);
       }
 
@@ -14140,8 +14321,15 @@
       function triggerPiscineiroAnimation(force = false) {
         const el = document.getElementById('header-piscineiro-scene');
         if (!el) return;
+        if (isPiscineiroBusy() || el.classList.contains('piscineiro-is-loading')) {
+          syncPiscineiroLoadingAnimation();
+          return;
+        }
         if (el.classList.contains('piscineiro-is-pulling')) return;
         const now = Date.now();
+        if (!force && lastPiscineiroBusyEndedAt && now - lastPiscineiroBusyEndedAt < 1200) {
+          return;
+        }
         if (el.classList.contains('piscineiro-is-releasing') && now - lastPiscineiroAnimAt < 1650) {
           return;
         }
@@ -14161,10 +14349,11 @@
       async function executeRefresh(fromPullRelease = false, releaseProgress = 1) {
         if (isRefreshing) return;
         isRefreshing = true;
+        isPullRefreshing = true;
         if (fromPullRelease) {
           triggerPiscineiroPullRelease(releaseProgress);
         } else {
-          triggerPiscineiroAnimation();
+          syncPiscineiroLoadingAnimation();
         }
 
         const minDelay = new Promise((r) => setTimeout(r, 450));
@@ -14180,10 +14369,12 @@
           await Promise.all(tasks);
           renderCurrentView();
           if (typeof showToast === 'function') {
-            showToast('Página Atualizada');
+            showToast('Página Atualizada', 'success', { animateMascot: false });
           }
         } finally {
           isRefreshing = false;
+          isPullRefreshing = false;
+          syncPiscineiroLoadingAnimation();
         }
       }
 
@@ -14566,6 +14757,7 @@
         window.parent.postMessage({ type: 'GM_IFRAME_READY' }, window.location.origin);
       }
       switchTab('inicial');
+      refreshPiscineiroLoadingState();
       refreshWhatsAppServerStatus().then(() => checkScheduledReminders());
       setInterval(checkDateRollover, 30000);
       document.addEventListener('visibilitychange', () => {

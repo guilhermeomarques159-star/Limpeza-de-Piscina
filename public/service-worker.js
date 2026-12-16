@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gm-piscinas-pro-v22';
+const CACHE_NAME = 'gm-piscinas-pro-v24';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',

@@ -965,9 +965,30 @@ export default function App() {
     const devId = getOrCreateDeviceId();
 
     const loadDevicesAndSync = async () => {
+      let hasPendingLocalReload = false;
+      try {
+        const emailKey = (firebaseUser.email || '').trim().toLowerCase();
+        const rawPending = localStorage.getItem('gm_local_working_state_v1');
+        if (rawPending && emailKey) {
+          const parsed = JSON.parse(rawPending) as Record<string, { pendingSync?: boolean }>;
+          hasPendingLocalReload = Boolean(parsed?.[emailKey]?.pendingSync);
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      const willRunOpenSync =
+        !hasPendingLocalReload && (typeof navigator === 'undefined' || navigator.onLine);
+      if (willRunOpenSync) {
+        updateDeviceSyncState({ syncing: true, error: null });
+      }
+
       try {
         const devices = await fetchSyncedDevicesFromServer(firebaseUser, devId);
-        if (cancelled) return;
+        if (cancelled) {
+          if (willRunOpenSync) updateDeviceSyncState({ syncing: false });
+          return;
+        }
         const me = devices.find((d) => d.deviceId === devId || d.isCurrentDevice);
         const nextName = me?.deviceName || getSavedLocalDeviceName(detectedPlatform);
         const nextLastSync = me?.lastSyncAt || getSavedLocalLastSyncAt();
@@ -983,23 +1004,13 @@ export default function App() {
           driveConnected: hasDriveAccessToken(firebaseUser.email),
         });
 
-        let hasPendingLocalReload = false;
-        try {
-          const emailKey = (firebaseUser.email || '').trim().toLowerCase();
-          const rawPending = localStorage.getItem('gm_local_working_state_v1');
-          if (rawPending && emailKey) {
-            const parsed = JSON.parse(rawPending) as Record<string, { pendingSync?: boolean }>;
-            hasPendingLocalReload = Boolean(parsed?.[emailKey]?.pendingSync);
-          }
-        } catch {
-          // Ignore storage read errors
-        }
-
         if (!hasPendingLocalReload) {
           void performFullDeviceSync({ source: 'open', hasPendingChanges: false });
         }
       } catch {
-        // Ignore transient offline error loading devices
+        if (willRunOpenSync) {
+          updateDeviceSyncState({ syncing: false });
+        }
       }
     };
 
