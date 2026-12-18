@@ -1485,6 +1485,119 @@
         transform: none !important;
       }
     }
+    /* Compact Upcoming Holidays Strip (Dashboard) */
+    .holiday-strip-card {
+      background-color: #ffffff;
+      border-color: rgba(226, 232, 240, 0.85);
+    }
+    html.dark .holiday-strip-card {
+      background-color: #10212d !important;
+      border-color: #1c3546 !important;
+    }
+    .holiday-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.55rem;
+      border-radius: 0.75rem;
+      border: 1px solid transparent;
+      min-width: 0;
+    }
+    .holiday-date-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      padding: 0.16rem 0.4rem;
+      border-radius: 0.5rem;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      color: #ffffff;
+    }
+    .holiday-tag-label {
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0.22rem 0.45rem;
+      border-radius: 9999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .holiday-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .holiday-dot-nacional { background-color: #0284c7; }
+    .holiday-dot-estadual { background-color: #059669; }
+    .holiday-dot-municipal { background-color: #7c3aed; }
+    .holiday-dot-facultativo { background-color: #d97706; }
+
+    .holiday-row-nacional {
+      background-color: #f0f9ff;
+      border-color: #bae6fd;
+    }
+    .holiday-row-nacional .holiday-date-pill { background-color: #0284c7; }
+    .holiday-row-nacional .holiday-tag-label { background-color: #e0f2fe; color: #0369a1; }
+
+    .holiday-row-estadual {
+      background-color: #ecfdf5;
+      border-color: #a7f3d0;
+    }
+    .holiday-row-estadual .holiday-date-pill { background-color: #059669; }
+    .holiday-row-estadual .holiday-tag-label { background-color: #d1fae5; color: #047857; }
+
+    .holiday-row-municipal {
+      background-color: #f5f3ff;
+      border-color: #ddd6fe;
+    }
+    .holiday-row-municipal .holiday-date-pill { background-color: #7c3aed; }
+    .holiday-row-municipal .holiday-tag-label { background-color: #ede9fe; color: #6d28d9; }
+
+    .holiday-row-facultativo {
+      background-color: #fffbeb;
+      border-color: #fde68a;
+    }
+    .holiday-row-facultativo .holiday-date-pill { background-color: #d97706; }
+    .holiday-row-facultativo .holiday-tag-label { background-color: #fef3c7; color: #b45309; }
+
+    html.dark .holiday-row-nacional {
+      background-color: rgba(2, 132, 199, 0.14);
+      border-color: rgba(56, 189, 248, 0.28);
+    }
+    html.dark .holiday-row-nacional .holiday-date-pill { background-color: #0284c7; color: #f0f9ff; }
+    html.dark .holiday-row-nacional .holiday-tag-label { background-color: rgba(2, 132, 199, 0.26); color: #7dd3fc; }
+
+    html.dark .holiday-row-estadual {
+      background-color: rgba(5, 150, 105, 0.14);
+      border-color: rgba(52, 211, 153, 0.28);
+    }
+    html.dark .holiday-row-estadual .holiday-date-pill { background-color: #059669; color: #ecfdf5; }
+    html.dark .holiday-row-estadual .holiday-tag-label { background-color: rgba(5, 150, 105, 0.26); color: #6ee7b7; }
+
+    html.dark .holiday-row-municipal {
+      background-color: rgba(124, 58, 237, 0.16);
+      border-color: rgba(167, 139, 250, 0.28);
+    }
+    html.dark .holiday-row-municipal .holiday-date-pill { background-color: #7c3aed; color: #f5f3ff; }
+    html.dark .holiday-row-municipal .holiday-tag-label { background-color: rgba(124, 58, 237, 0.28); color: #c4b5fd; }
+
+    html.dark .holiday-row-facultativo {
+      background-color: rgba(217, 119, 6, 0.16);
+      border-color: rgba(251, 191, 36, 0.30);
+    }
+    html.dark .holiday-row-facultativo .holiday-date-pill { background-color: #d97706; color: #fffbeb; }
+    html.dark .holiday-row-facultativo .holiday-tag-label { background-color: rgba(217, 119, 6, 0.28); color: #fcd34d; }
+
+    html.dark .holiday-name-text {
+      color: #f1f5f9 !important;
+    }
+
     /* Custom scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -3653,6 +3766,302 @@
       renderCurrentView();
     }
 
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v1';
+    const HOLIDAYS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+    const HOLIDAY_TYPE_META = {
+      nacional: { label: 'Nacional', short: 'Nac', rowClass: 'holiday-row-nacional', dotClass: 'holiday-dot-nacional' },
+      estadual: { label: 'Estadual', short: 'Est', rowClass: 'holiday-row-estadual', dotClass: 'holiday-dot-estadual' },
+      municipal: { label: 'Municipal', short: 'Mun', rowClass: 'holiday-row-municipal', dotClass: 'holiday-dot-municipal' },
+      facultativo: { label: 'Facultativo', short: 'Fac', rowClass: 'holiday-row-facultativo', dotClass: 'holiday-dot-facultativo' }
+    };
+
+    let holidaysWidgetState = {
+      loading: false,
+      loaded: false,
+      regionLabel: '',
+      regionUf: '',
+      regionCity: '',
+      regionSource: 'none',
+      holidays: [],
+      fetchedAt: 0,
+      fromDate: ''
+    };
+    let holidaysFetchInFlight = false;
+
+    function loadCachedHolidaysState() {
+      try {
+        const raw = localStorage.getItem(HOLIDAYS_CACHE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.holidays)) return false;
+        const age = Date.now() - (Number(parsed.fetchedAt) || 0);
+        holidaysWidgetState = {
+          loading: false,
+          loaded: parsed.holidays.length > 0,
+          regionLabel: typeof parsed.regionLabel === 'string' ? parsed.regionLabel : '',
+          regionUf: typeof parsed.regionUf === 'string' ? parsed.regionUf : '',
+          regionCity: typeof parsed.regionCity === 'string' ? parsed.regionCity : '',
+          regionSource: typeof parsed.regionSource === 'string' ? parsed.regionSource : 'none',
+          holidays: parsed.holidays,
+          fetchedAt: Number(parsed.fetchedAt) || 0,
+          fromDate: typeof parsed.fromDate === 'string' ? parsed.fromDate : ''
+        };
+        const todayISO = getRelativeDateISO(0);
+        return age >= 0 && age < HOLIDAYS_CACHE_TTL_MS && holidaysWidgetState.fromDate === todayISO && Boolean(holidaysWidgetState.regionUf);
+      } catch {
+        return false;
+      }
+    }
+
+    function saveCachedHolidaysState() {
+      try {
+        localStorage.setItem(HOLIDAYS_CACHE_KEY, JSON.stringify({
+          regionLabel: holidaysWidgetState.regionLabel,
+          regionUf: holidaysWidgetState.regionUf,
+          regionCity: holidaysWidgetState.regionCity,
+          regionSource: holidaysWidgetState.regionSource,
+          holidays: holidaysWidgetState.holidays,
+          fetchedAt: holidaysWidgetState.fetchedAt,
+          fromDate: holidaysWidgetState.fromDate
+        }));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    function formatHolidayShortDate(isoDate) {
+      const parts = String(isoDate || '').split('-');
+      if (parts.length !== 3) return '--/--';
+      return `${parts[2]}/${parts[1]}`;
+    }
+
+    function getUpcomingHolidaysToDisplay() {
+      const todayISO = getRelativeDateISO(0);
+      const list = Array.isArray(holidaysWidgetState.holidays) ? holidaysWidgetState.holidays : [];
+      return list
+        .filter(item => item && typeof item.date === 'string' && item.date >= todayISO)
+        .slice(0, 2);
+    }
+
+    function renderHomeHolidaysInnerHTML() {
+      const items = getUpcomingHolidaysToDisplay();
+      const regionText = holidaysWidgetState.regionLabel || 'Brasil';
+      const hasRegion = Boolean(holidaysWidgetState.regionUf);
+
+      return `
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#0a7396] shrink-0 stroke-[2.4]"></i>
+            <span class="font-display font-extrabold text-[11px] sm:text-xs text-[#0f2530] tracking-tight shrink-0">Próximos Feriados</span>
+            <button type="button" onclick="refreshHolidaysByGps(event)" title="${hasRegion ? 'Região detectada automaticamente. Toque para atualizar pelo GPS.' : 'Detectar minha região pelo GPS'}"
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 truncate max-w-[116px] sm:max-w-[160px] transition shrink">
+              <i data-lucide="map-pin" class="w-2.5 h-2.5 text-[#0a7396] shrink-0"></i>
+              <span class="truncate">${escapeHTML(regionText)}</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 text-[9px] sm:text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
+            <span class="inline-flex items-center gap-1" title="Feriado Nacional"><i class="holiday-dot holiday-dot-nacional"></i><span class="hidden sm:inline">Nac</span></span>
+            <span class="inline-flex items-center gap-1" title="Feriado Estadual"><i class="holiday-dot holiday-dot-estadual"></i><span class="hidden sm:inline">Est</span></span>
+            <span class="inline-flex items-center gap-1" title="Feriado Municipal"><i class="holiday-dot holiday-dot-municipal"></i><span class="hidden sm:inline">Mun</span></span>
+            <span class="inline-flex items-center gap-1" title="Ponto Facultativo"><i class="holiday-dot holiday-dot-facultativo"></i><span class="hidden sm:inline">Fac</span></span>
+          </div>
+        </div>
+        ${items.length === 0 ? `
+          <div class="flex items-center gap-2 py-1.5 px-2 text-[11px] text-slate-500">
+            <span>${holidaysWidgetState.loading ? 'Carregando feriados da sua região...' : 'Nenhum feriado próximo encontrado.'}</span>
+          </div>
+        ` : `
+          <div class="space-y-1.5">
+            ${items.map(item => {
+              const meta = HOLIDAY_TYPE_META[item.type] || HOLIDAY_TYPE_META.nacional;
+              const dateLabel = formatHolidayShortDate(item.date);
+              return `
+                <div class="holiday-row ${meta.rowClass}">
+                  <span class="holiday-date-pill">${escapeHTML(dateLabel)}</span>
+                  <span class="holiday-name-text text-xs font-bold text-[#0f2530] truncate flex-1 min-w-0">${escapeHTML(item.name || '')}</span>
+                  <span class="holiday-tag-label">${escapeHTML(meta.label)}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function renderHomeHolidaysWidgetHTML() {
+      return `
+        <div id="home-holidays-widget" class="holiday-strip-card rounded-[22px] px-3 py-2.5 sm:px-3.5 sm:py-3 border shadow-card">
+          ${renderHomeHolidaysInnerHTML()}
+        </div>
+      `;
+    }
+
+    function updateHomeHolidaysWidgetDOM() {
+      const el = document.getElementById('home-holidays-widget');
+      if (!el) return;
+      el.innerHTML = renderHomeHolidaysInnerHTML();
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons({ root: el });
+      }
+    }
+
+    async function fetchHolidaysFromServer(params = {}) {
+      const todayISO = getRelativeDateISO(0);
+      const qs = new URLSearchParams();
+      qs.set('date', todayISO);
+      if (typeof params.lat === 'number' && typeof params.lon === 'number') {
+        qs.set('lat', String(params.lat));
+        qs.set('lon', String(params.lon));
+      } else if (params.uf) {
+        qs.set('uf', String(params.uf));
+        if (params.city) qs.set('city', String(params.city));
+      }
+      const resp = await fetch(`/api/feriados?${qs.toString()}`, { cache: 'no-store' });
+      if (!resp.ok) return null;
+      return resp.json().catch(() => null);
+    }
+
+    async function lookupBrowserIpRegionBrazil() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      try {
+        const resp = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: controller.signal });
+        if (!resp.ok) return null;
+        const data = await resp.json();
+        if (!data || String(data.country_code || '').toUpperCase() !== 'BR') return null;
+        const uf = String(data.region || '').trim();
+        const city = String(data.city || '').trim();
+        if (!uf) return null;
+        return { uf, city };
+      } catch {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function applyHolidaysApiPayload(data) {
+      if (!data || !data.ok || !Array.isArray(data.holidays)) return false;
+      const reg = data.region || {};
+      holidaysWidgetState = {
+        loading: false,
+        loaded: true,
+        regionLabel: typeof reg.label === 'string' ? reg.label : '',
+        regionUf: typeof reg.uf === 'string' ? reg.uf : '',
+        regionCity: typeof reg.city === 'string' ? reg.city : '',
+        regionSource: typeof reg.source === 'string' ? reg.source : 'none',
+        holidays: data.holidays,
+        fetchedAt: Date.now(),
+        fromDate: typeof data.fromDate === 'string' ? data.fromDate : getRelativeDateISO(0)
+      };
+      saveCachedHolidaysState();
+      updateHomeHolidaysWidgetDOM();
+      return true;
+    }
+
+    function getCurrentPositionSilent(timeoutMs = 5000) {
+      return new Promise((resolve) => {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+          resolve(null);
+          return;
+        }
+        let settled = false;
+        const done = (pos) => {
+          if (settled) return;
+          settled = true;
+          resolve(pos);
+        };
+        const timer = setTimeout(() => done(null), timeoutMs);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            clearTimeout(timer);
+            done({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+          },
+          () => {
+            clearTimeout(timer);
+            done(null);
+          },
+          { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 30 * 60 * 1000 }
+        );
+      });
+    }
+
+    async function ensureUpcomingHolidaysLoaded(force = false) {
+      if (holidaysFetchInFlight) return;
+      const isFresh = loadCachedHolidaysState();
+      if (isFresh && !force) {
+        updateHomeHolidaysWidgetDOM();
+        return;
+      }
+      holidaysFetchInFlight = true;
+      if (!holidaysWidgetState.loaded) {
+        holidaysWidgetState.loading = true;
+        updateHomeHolidaysWidgetDOM();
+      }
+
+      try {
+        // 1. If user already granted geolocation permission, silently resolve exact city via GPS
+        let gpsCoords = null;
+        if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
+          try {
+            const perm = await navigator.permissions.query({ name: 'geolocation' });
+            if (perm && perm.state === 'granted') {
+              gpsCoords = await getCurrentPositionSilent(4500);
+            }
+          } catch {
+            // Ignore permissions API limitations
+          }
+        }
+
+        if (gpsCoords) {
+          const gpsData = await fetchHolidaysFromServer(gpsCoords);
+          if (applyHolidaysApiPayload(gpsData) && holidaysWidgetState.regionUf) {
+            return;
+          }
+        }
+
+        // 2. Ask server (uses server-seen IP geo, cached fallback otherwise)
+        const serverData = await fetchHolidaysFromServer(
+          holidaysWidgetState.regionUf
+            ? { uf: holidaysWidgetState.regionUf, city: holidaysWidgetState.regionCity }
+            : {}
+        );
+        if (applyHolidaysApiPayload(serverData) && !serverData.needsClientGeo) {
+          return;
+        }
+
+        // 3. Fallback: browser-side IP geolocation sees the real user IP behind cloud proxies
+        const browserRegion = await lookupBrowserIpRegionBrazil();
+        if (browserRegion) {
+          const refinedData = await fetchHolidaysFromServer(browserRegion);
+          applyHolidaysApiPayload(refinedData);
+        }
+      } catch {
+        // Keep cached/current state if offline
+      } finally {
+        holidaysWidgetState.loading = false;
+        holidaysFetchInFlight = false;
+        updateHomeHolidaysWidgetDOM();
+      }
+    }
+
+    async function refreshHolidaysByGps(event) {
+      if (event) event.stopPropagation();
+      const coords = await getCurrentPositionSilent(8000);
+      if (!coords) {
+        await ensureUpcomingHolidaysLoaded(true);
+        return;
+      }
+      const data = await fetchHolidaysFromServer(coords);
+      if (applyHolidaysApiPayload(data) && holidaysWidgetState.regionLabel) {
+        if (typeof showToast === 'function') {
+          showToast(`Feriados atualizados: ${holidaysWidgetState.regionLabel}`);
+        }
+      }
+    }
+
+    loadCachedHolidaysState();
+
     function renderDashboardView() {
       startHeroCarousel();
       const hideForecast = Boolean(state.hideMonthlyForecast);
@@ -3726,6 +4135,9 @@
               ${HERO_POOL_SCENES[currentHeroIndex].title}
             </h3>
           </div>
+
+          <!-- Compact Upcoming Holidays Display (Nacional, Estadual, Municipal, Ponto Facultativo) -->
+          ${renderHomeHolidaysWidgetHTML()}
 
           <!-- Featured Monthly Forecast Card (PREVISÃO MENSAL) -->
           <div class="bg-white rounded-[26px] p-4 sm:p-5 border border-slate-200/70 shadow-card space-y-4">
@@ -13066,6 +13478,9 @@
       const currentISO = getRelativeDateISO(0);
       if (currentISO !== lastRenderedDateISO) {
         lastRenderedDateISO = currentISO;
+        if (typeof ensureUpcomingHolidaysLoaded === 'function') {
+          void ensureUpcomingHolidaysLoaded(true);
+        }
         renderCurrentView();
       }
       checkScheduledReminders();
@@ -14757,6 +15172,9 @@
         window.parent.postMessage({ type: 'GM_IFRAME_READY' }, window.location.origin);
       }
       switchTab('inicial');
+      if (typeof ensureUpcomingHolidaysLoaded === 'function') {
+        void ensureUpcomingHolidaysLoaded();
+      }
       refreshPiscineiroLoadingState();
       refreshWhatsAppServerStatus().then(() => checkScheduledReminders());
       setInterval(checkDateRollover, 30000);

@@ -26,6 +26,10 @@ import {
   syncClientesBulkForUser,
   upsertClienteForUser,
 } from './src/db/clientes.ts';
+import {
+  getUpcomingBrazilianHolidays,
+  normalizeBrazilianUF,
+} from './src/lib/brazilHolidays.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -888,6 +892,213 @@ app.post('/api/whatsapp/send', async (req, res) => {
     console.error('[api/whatsapp/send] network error:', msg);
     res.status(502).json({ ok: false, configured: true, error: 'Erro de conexão com a API do WhatsApp.' });
   }
+});
+
+// =========================================================================
+// BRAZILIAN HOLIDAYS (AUTOMATIC REGION DETECTION)
+// =========================================================================
+
+interface GeoRegionCacheEntry {
+  expiresAt: number;
+  uf: string;
+  city: string;
+}
+
+const geoRegionCache = new Map<string, GeoRegionCacheEntry>();
+const GEO_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const holidayRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkHolidayRateLimit(ipKey: string): boolean {
+  const now = Date.now();
+  const entry = holidayRateMap.get(ipKey);
+  if (!entry || now > entry.resetAt) {
+    holidayRateMap.set(ipKey, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 40) return false;
+  entry.count += 1;
+  return true;
+}
+
+function isPrivateOrLocalIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '').trim();
+  if (!clean) return true;
+  if (clean === '127.0.0.1' || clean === '::1' || clean === 'localhost') return true;
+  if (/^(10\.|192\.168\.|169\.254\.)/.test(clean)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(clean)) return true;
+  if (/^(fc|fd|fe80):/i.test(clean)) return true;
+  return false;
+}
+
+function getBrazilTodayISO(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback below
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function fetchJsonWithTimeout(url: string, timeoutMs = 3500): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    return json && typeof json === 'object' ? (json as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function reverseGeocodeBrazil(lat: number, lon: number): Promise<{ uf: string; city: string } | null> {
+  const cacheKey = `gps:${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cached = geoRegionCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.uf ? { uf: cached.uf, city: cached.city } : null;
+  }
+
+  const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lon))}&localityLanguage=pt`;
+  const data = await fetchJsonWithTimeout(url, 4000);
+  if (!data) return null;
+
+  const countryCode = typeof data.countryCode === 'string' ? data.countryCode.toUpperCase() : '';
+  if (countryCode !== 'BR') {
+    geoRegionCache.set(cacheKey, { expiresAt: Date.now() + GEO_CACHE_TTL_MS, uf: '', city: '' });
+    return null;
+  }
+
+  const subCode = typeof data.principalSubdivisionCode === 'string' ? data.principalSubdivisionCode : '';
+  const subName = typeof data.principalSubdivision === 'string' ? data.principalSubdivision : '';
+  const uf = normalizeBrazilianUF(subCode) || normalizeBrazilianUF(subName);
+  const city =
+    (typeof data.city === 'string' && data.city.trim()) ||
+    (typeof data.locality === 'string' && data.locality.trim()) ||
+    '';
+
+  geoRegionCache.set(cacheKey, { expiresAt: Date.now() + GEO_CACHE_TTL_MS, uf, city });
+  return uf ? { uf, city } : null;
+}
+
+async function lookupBrazilRegionByIp(ip: string): Promise<{ uf: string; city: string } | null> {
+  const cleanIp = ip.replace(/^::ffff:/i, '').trim();
+  if (isPrivateOrLocalIp(cleanIp)) return null;
+
+  const cacheKey = `ip:${cleanIp}`;
+  const cached = geoRegionCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.uf ? { uf: cached.uf, city: cached.city } : null;
+  }
+
+  const data = await fetchJsonWithTimeout(
+    `https://get.geojs.io/v1/ip/geo/${encodeURIComponent(cleanIp)}.json`,
+    3500
+  );
+  if (!data) return null;
+
+  const countryCode = typeof data.country_code === 'string' ? data.country_code.toUpperCase() : '';
+  if (countryCode !== 'BR') {
+    geoRegionCache.set(cacheKey, { expiresAt: Date.now() + GEO_CACHE_TTL_MS, uf: '', city: '' });
+    return null;
+  }
+
+  const uf = normalizeBrazilianUF(typeof data.region === 'string' ? data.region : '');
+  const city = typeof data.city === 'string' ? data.city.trim().slice(0, 100) : '';
+  geoRegionCache.set(cacheKey, { expiresAt: Date.now() + GEO_CACHE_TTL_MS, uf, city });
+  return uf ? { uf, city } : null;
+}
+
+app.get('/api/feriados', async (req, res) => {
+  const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+    .split(',')[0]
+    .trim();
+  if (!checkHolidayRateLimit(clientIp)) {
+    res.status(429).json({ ok: false, error: 'Limite de consultas atingido.' });
+    return;
+  }
+
+  const rawDate = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+  const fromDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : getBrazilTodayISO();
+
+  const rawLat = typeof req.query.lat === 'string' ? Number(req.query.lat) : NaN;
+  const rawLon = typeof req.query.lon === 'string' ? Number(req.query.lon) : NaN;
+  const hasValidCoords =
+    Number.isFinite(rawLat) &&
+    Number.isFinite(rawLon) &&
+    rawLat >= -90 &&
+    rawLat <= 90 &&
+    rawLon >= -180 &&
+    rawLon <= 180;
+
+  const rawUf = typeof req.query.uf === 'string' ? req.query.uf.trim().slice(0, 40) : '';
+  const rawCity = typeof req.query.city === 'string' ? req.query.city.trim().slice(0, 100) : '';
+  const queryUf = normalizeBrazilianUF(rawUf);
+
+  let uf = '';
+  let city = '';
+  let source: 'gps' | 'query' | 'ip' | 'none' = 'none';
+
+  if (hasValidCoords) {
+    const gpsRegion = await reverseGeocodeBrazil(rawLat, rawLon);
+    if (gpsRegion) {
+      uf = gpsRegion.uf;
+      city = gpsRegion.city;
+      source = 'gps';
+    }
+  }
+
+  if (!uf && queryUf) {
+    uf = queryUf;
+    city = rawCity;
+    source = 'query';
+  }
+
+  if (!uf) {
+    const ipRegion = await lookupBrazilRegionByIp(clientIp);
+    if (ipRegion) {
+      uf = ipRegion.uf;
+      city = ipRegion.city;
+      source = 'ip';
+    }
+  }
+
+  const holidays = getUpcomingBrazilianHolidays({
+    fromDateISO: fromDate,
+    uf,
+    city,
+    limit: 12,
+  });
+
+  const label = uf ? (city ? `${city} - ${uf}` : uf) : '';
+
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.json({
+    ok: true,
+    fromDate,
+    region: {
+      uf,
+      city,
+      label,
+      source,
+    },
+    needsClientGeo: !uf,
+    holidays,
+  });
 });
 
 async function startServer() {
