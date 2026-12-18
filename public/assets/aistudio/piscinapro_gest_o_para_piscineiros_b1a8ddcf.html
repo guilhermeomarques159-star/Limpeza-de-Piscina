@@ -3766,7 +3766,7 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v1';
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v2';
     const HOLIDAYS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
     const HOLIDAY_TYPE_META = {
       nacional: { label: 'Nacional', short: 'Nac', rowClass: 'holiday-row-nacional', dotClass: 'holiday-dot-nacional' },
@@ -3839,7 +3839,11 @@
       const todayISO = getRelativeDateISO(0);
       const list = Array.isArray(holidaysWidgetState.holidays) ? holidaysWidgetState.holidays : [];
       return list
-        .filter(item => item && typeof item.date === 'string' && item.date >= todayISO)
+        .filter(item => {
+          if (!item || typeof item.date !== 'string' || item.date < todayISO) return false;
+          const normName = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          return !normName.startsWith('vespera');
+        })
         .slice(0, 2);
     }
 

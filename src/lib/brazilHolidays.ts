@@ -112,7 +112,7 @@ function firstSundayAfter(year: number, month: number, day: number): Date {
 
 // Official Brazilian National Holidays (including Lei 14.759/2023 - Consciência Negra)
 const NATIONAL_FIXED: FixedHolidayRule[] = [
-  { month: 1, day: 1, name: 'Confraternização Universal' },
+  { month: 1, day: 1, name: 'Ano Novo' },
   { month: 4, day: 21, name: 'Tiradentes' },
   { month: 5, day: 1, name: 'Dia do Trabalho' },
   { month: 9, day: 7, name: 'Independência do Brasil' },
@@ -126,8 +126,6 @@ const NATIONAL_FIXED: FixedHolidayRule[] = [
 // Official Federal Optional Holidays (Pontos Facultativos)
 const OPTIONAL_FIXED: FixedHolidayRule[] = [
   { month: 10, day: 28, name: 'Dia do Servidor Público' },
-  { month: 12, day: 24, name: 'Véspera de Natal' },
-  { month: 12, day: 31, name: 'Véspera de Ano Novo' },
 ];
 
 // Official Brazilian State Holidays (all 27 UFs)
