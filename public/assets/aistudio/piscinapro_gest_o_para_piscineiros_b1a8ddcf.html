@@ -1507,13 +1507,14 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 44px;
-      padding: 0.16rem 0.4rem;
+      min-width: 54px;
+      padding: 0.16rem 0.45rem;
       border-radius: 0.5rem;
       font-size: 11px;
       font-weight: 800;
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
       flex-shrink: 0;
       color: #ffffff;
     }
@@ -3838,10 +3839,14 @@
       }
     }
 
+    const HOLIDAY_MONTH_ABBR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
     function formatHolidayShortDate(isoDate) {
       const parts = String(isoDate || '').split('-');
-      if (parts.length !== 3) return '--/--';
-      return `${parts[2]}/${parts[1]}`;
+      if (parts.length !== 3) return '--/---';
+      const monthIdx = Number(parts[1]) - 1;
+      const monthAbbr = HOLIDAY_MONTH_ABBR[monthIdx] || parts[1];
+      return `${parts[2]}/${monthAbbr}`;
     }
 
     function getUpcomingHolidaysToDisplay() {
@@ -3862,17 +3867,19 @@
       const regionText = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
 
       return `
-        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-2">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#0a7396] shrink-0 stroke-[2.4]"></i>
-            <span class="font-display font-extrabold text-[11px] sm:text-xs text-[#0f2530] tracking-tight shrink-0">Próximos Feriados</span>
+        <div class="mb-2">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 shrink-0">
+              <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#0a7396] shrink-0 stroke-[2.4]"></i>
+              <span class="font-display font-extrabold text-[11px] sm:text-xs text-[#0f2530] tracking-tight whitespace-nowrap">Próximos Feriados</span>
+            </div>
             <button type="button" onclick="refreshHolidaysByGps(event)" title="${hasRegion ? 'Cidade detectada automaticamente. Toque para atualizar pelo GPS.' : 'Detectar minha cidade atual pelo GPS'}"
-              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 truncate max-w-[140px] sm:max-w-[170px] transition shrink">
+              class="inline-flex items-center justify-end gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 min-w-0 max-w-[56%] overflow-hidden transition ml-auto">
               <i data-lucide="map-pin" class="w-2.5 h-2.5 text-[#0a7396] shrink-0"></i>
               <span class="truncate">${escapeHTML(regionText)}</span>
             </button>
           </div>
-          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-1.5 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
             <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Nacional"><i class="holiday-dot holiday-dot-nacional"></i><span>Nacional</span></span>
             <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Estadual"><i class="holiday-dot holiday-dot-estadual"></i><span>Estadual</span></span>
             <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Municipal"><i class="holiday-dot holiday-dot-municipal"></i><span>Municipal</span></span>
