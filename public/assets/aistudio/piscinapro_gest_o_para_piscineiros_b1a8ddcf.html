@@ -3766,8 +3766,9 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v2';
-    const HOLIDAYS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v3';
+    const HOLIDAYS_CACHE_TTL_MS = 15 * 60 * 1000;
+    const HOLIDAYS_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
     const HOLIDAY_TYPE_META = {
       nacional: { label: 'Nacional', short: 'Nac', rowClass: 'holiday-row-nacional', dotClass: 'holiday-dot-nacional' },
       estadual: { label: 'Estadual', short: 'Est', rowClass: 'holiday-row-estadual', dotClass: 'holiday-dot-estadual' },
@@ -3787,6 +3788,8 @@
       fromDate: ''
     };
     let holidaysFetchInFlight = false;
+    let holidaysLastAttemptAt = 0;
+    let holidaysGpsDeniedInSession = false;
 
     function loadCachedHolidaysState() {
       try {
@@ -3807,7 +3810,13 @@
           fromDate: typeof parsed.fromDate === 'string' ? parsed.fromDate : ''
         };
         const todayISO = getRelativeDateISO(0);
-        return age >= 0 && age < HOLIDAYS_CACHE_TTL_MS && holidaysWidgetState.fromDate === todayISO && Boolean(holidaysWidgetState.regionUf);
+        return (
+          age >= 0 &&
+          age < HOLIDAYS_CACHE_TTL_MS &&
+          holidaysWidgetState.fromDate === todayISO &&
+          Boolean(holidaysWidgetState.regionUf) &&
+          Boolean(holidaysWidgetState.regionCity)
+        );
       } catch {
         return false;
       }
@@ -3849,30 +3858,30 @@
 
     function renderHomeHolidaysInnerHTML() {
       const items = getUpcomingHolidaysToDisplay();
-      const regionText = holidaysWidgetState.regionLabel || 'Brasil';
       const hasRegion = Boolean(holidaysWidgetState.regionUf);
+      const regionText = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
 
       return `
-        <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-2">
           <div class="flex items-center gap-1.5 min-w-0">
             <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#0a7396] shrink-0 stroke-[2.4]"></i>
             <span class="font-display font-extrabold text-[11px] sm:text-xs text-[#0f2530] tracking-tight shrink-0">Próximos Feriados</span>
-            <button type="button" onclick="refreshHolidaysByGps(event)" title="${hasRegion ? 'Região detectada automaticamente. Toque para atualizar pelo GPS.' : 'Detectar minha região pelo GPS'}"
-              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 truncate max-w-[116px] sm:max-w-[160px] transition shrink">
+            <button type="button" onclick="refreshHolidaysByGps(event)" title="${hasRegion ? 'Cidade detectada automaticamente. Toque para atualizar pelo GPS.' : 'Detectar minha cidade atual pelo GPS'}"
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 truncate max-w-[140px] sm:max-w-[170px] transition shrink">
               <i data-lucide="map-pin" class="w-2.5 h-2.5 text-[#0a7396] shrink-0"></i>
               <span class="truncate">${escapeHTML(regionText)}</span>
             </button>
           </div>
-          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 text-[9px] sm:text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
-            <span class="inline-flex items-center gap-1" title="Feriado Nacional"><i class="holiday-dot holiday-dot-nacional"></i><span class="hidden sm:inline">Nac</span></span>
-            <span class="inline-flex items-center gap-1" title="Feriado Estadual"><i class="holiday-dot holiday-dot-estadual"></i><span class="hidden sm:inline">Est</span></span>
-            <span class="inline-flex items-center gap-1" title="Feriado Municipal"><i class="holiday-dot holiday-dot-municipal"></i><span class="hidden sm:inline">Mun</span></span>
-            <span class="inline-flex items-center gap-1" title="Ponto Facultativo"><i class="holiday-dot holiday-dot-facultativo"></i><span class="hidden sm:inline">Fac</span></span>
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
+            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Nacional"><i class="holiday-dot holiday-dot-nacional"></i><span>Nacional</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Estadual"><i class="holiday-dot holiday-dot-estadual"></i><span>Estadual</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Municipal"><i class="holiday-dot holiday-dot-municipal"></i><span>Municipal</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Ponto Facultativo"><i class="holiday-dot holiday-dot-facultativo"></i><span>Facultativo</span></span>
           </div>
         </div>
         ${items.length === 0 ? `
           <div class="flex items-center gap-2 py-1.5 px-2 text-[11px] text-slate-500">
-            <span>${holidaysWidgetState.loading ? 'Carregando feriados da sua região...' : 'Nenhum feriado próximo encontrado.'}</span>
+            <span>${holidaysWidgetState.loading ? 'Identificando sua cidade e feriados...' : 'Nenhum feriado próximo encontrado.'}</span>
           </div>
         ` : `
           <div class="space-y-1.5">
@@ -3925,23 +3934,40 @@
       return resp.json().catch(() => null);
     }
 
-    async function lookupBrowserIpRegionBrazil() {
+    async function fetchExternalJsonWithTimeout(url, timeoutMs = 3500) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const resp = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: controller.signal });
+        const resp = await fetch(url, { signal: controller.signal, cache: 'no-store' });
         if (!resp.ok) return null;
-        const data = await resp.json();
-        if (!data || String(data.country_code || '').toUpperCase() !== 'BR') return null;
-        const uf = String(data.region || '').trim();
-        const city = String(data.city || '').trim();
-        if (!uf) return null;
-        return { uf, city };
+        return await resp.json();
       } catch {
         return null;
       } finally {
         clearTimeout(timer);
       }
+    }
+
+    async function lookupBrowserIpRegionBrazil() {
+      let uf = '';
+      let city = '';
+
+      const geoJs = await fetchExternalJsonWithTimeout('https://get.geojs.io/v1/ip/geo.json', 3500);
+      if (geoJs && String(geoJs.country_code || '').toUpperCase() === 'BR') {
+        uf = String(geoJs.region || '').trim();
+        city = String(geoJs.city || '').trim();
+      }
+
+      if (!uf || !city) {
+        const ipWho = await fetchExternalJsonWithTimeout('https://ipwho.is/', 3500);
+        if (ipWho && ipWho.success !== false && String(ipWho.country_code || '').toUpperCase() === 'BR') {
+          uf = uf || String(ipWho.region_code || ipWho.region || '').trim();
+          city = city || String(ipWho.city || '').trim();
+        }
+      }
+
+      if (!uf) return null;
+      return { uf, city };
     }
 
     function applyHolidaysApiPayload(data) {
@@ -3963,82 +3989,118 @@
       return true;
     }
 
-    function getCurrentPositionSilent(timeoutMs = 5000) {
+    function getCurrentPositionWithStatus(timeoutMs = 6000, options = {}) {
       return new Promise((resolve) => {
         if (typeof navigator === 'undefined' || !navigator.geolocation) {
-          resolve(null);
+          resolve({ coords: null, denied: false });
           return;
         }
         let settled = false;
-        const done = (pos) => {
+        const done = (result) => {
           if (settled) return;
           settled = true;
-          resolve(pos);
+          resolve(result);
         };
-        const timer = setTimeout(() => done(null), timeoutMs);
+        const timer = setTimeout(() => done({ coords: null, denied: false }), timeoutMs);
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             clearTimeout(timer);
-            done({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+            done({
+              coords: { lat: pos.coords.latitude, lon: pos.coords.longitude },
+              denied: false
+            });
           },
-          () => {
+          (err) => {
             clearTimeout(timer);
-            done(null);
+            done({ coords: null, denied: Boolean(err && err.code === 1) });
           },
-          { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 30 * 60 * 1000 }
+          {
+            enableHighAccuracy: Boolean(options.enableHighAccuracy),
+            timeout: timeoutMs,
+            maximumAge: typeof options.maximumAge === 'number' ? options.maximumAge : 5 * 60 * 1000
+          }
         );
       });
     }
 
-    async function ensureUpcomingHolidaysLoaded(force = false) {
+    async function ensureUpcomingHolidaysLoaded(force = false, skipGps = false) {
       if (holidaysFetchInFlight) return;
+      const now = Date.now();
       const isFresh = loadCachedHolidaysState();
-      if (isFresh && !force) {
+      if (!force && isFresh && holidaysLastAttemptAt > 0 && (now - holidaysLastAttemptAt) < HOLIDAYS_VISIBILITY_THROTTLE_MS) {
         updateHomeHolidaysWidgetDOM();
         return;
       }
+
+      const previousRegion = holidaysWidgetState.regionUf
+        ? { uf: holidaysWidgetState.regionUf, city: holidaysWidgetState.regionCity }
+        : null;
+
       holidaysFetchInFlight = true;
-      if (!holidaysWidgetState.loaded) {
+      holidaysLastAttemptAt = now;
+      if (!holidaysWidgetState.loaded || !holidaysWidgetState.regionUf) {
         holidaysWidgetState.loading = true;
         updateHomeHolidaysWidgetDOM();
       }
 
       try {
-        // 1. If user already granted geolocation permission, silently resolve exact city via GPS
-        let gpsCoords = null;
-        if (typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
+        // 1. Try current GPS position automatically when permission isn't explicitly denied
+        let shouldTryGps = !skipGps && (!holidaysGpsDeniedInSession || force);
+        if (shouldTryGps && typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
           try {
             const perm = await navigator.permissions.query({ name: 'geolocation' });
-            if (perm && perm.state === 'granted') {
-              gpsCoords = await getCurrentPositionSilent(4500);
+            if (perm && perm.state === 'denied') {
+              holidaysGpsDeniedInSession = true;
+              shouldTryGps = false;
             }
           } catch {
             // Ignore permissions API limitations
           }
         }
 
-        if (gpsCoords) {
-          const gpsData = await fetchHolidaysFromServer(gpsCoords);
-          if (applyHolidaysApiPayload(gpsData) && holidaysWidgetState.regionUf) {
+        if (shouldTryGps) {
+          const gpsResult = await getCurrentPositionWithStatus(force ? 8000 : 6000, {
+            enableHighAccuracy: force,
+            maximumAge: force ? 0 : 5 * 60 * 1000
+          });
+          if (gpsResult.denied) {
+            holidaysGpsDeniedInSession = true;
+          } else if (gpsResult.coords) {
+            const gpsData = await fetchHolidaysFromServer(gpsResult.coords);
+            if (applyHolidaysApiPayload(gpsData) && holidaysWidgetState.regionUf) {
+              return;
+            }
+          }
+        }
+
+        // 2. Ask server WITHOUT stale cached uf/city so it detects the current IP location
+        const serverData = await fetchHolidaysFromServer({});
+        if (serverData && serverData.ok && !serverData.needsClientGeo) {
+          applyHolidaysApiPayload(serverData);
+          return;
+        }
+
+        // 3. Browser-side IP geolocation (sees real client IP behind cloud proxies, with fallback provider)
+        const browserRegion = await lookupBrowserIpRegionBrazil();
+        if (browserRegion) {
+          const refinedData = await fetchHolidaysFromServer(browserRegion);
+          if (applyHolidaysApiPayload(refinedData)) {
             return;
           }
         }
 
-        // 2. Ask server (uses server-seen IP geo, cached fallback otherwise)
-        const serverData = await fetchHolidaysFromServer(
-          holidaysWidgetState.regionUf
-            ? { uf: holidaysWidgetState.regionUf, city: holidaysWidgetState.regionCity }
-            : {}
-        );
-        if (applyHolidaysApiPayload(serverData) && !serverData.needsClientGeo) {
+        // 4. Use server UF-only result if it resolved a Brazilian state
+        if (serverData && serverData.ok && serverData.region && serverData.region.uf) {
+          applyHolidaysApiPayload(serverData);
           return;
         }
 
-        // 3. Fallback: browser-side IP geolocation sees the real user IP behind cloud proxies
-        const browserRegion = await lookupBrowserIpRegionBrazil();
-        if (browserRegion) {
-          const refinedData = await fetchHolidaysFromServer(browserRegion);
-          applyHolidaysApiPayload(refinedData);
+        // 5. Only if all live detection methods failed, keep cached/fallback holidays
+        if (previousRegion && !holidaysWidgetState.loaded) {
+          const cachedFallback = await fetchHolidaysFromServer(previousRegion);
+          applyHolidaysApiPayload(cachedFallback);
+        } else if (serverData && serverData.ok) {
+          applyHolidaysApiPayload(serverData);
         }
       } catch {
         // Keep cached/current state if offline
@@ -4051,12 +4113,19 @@
 
     async function refreshHolidaysByGps(event) {
       if (event) event.stopPropagation();
-      const coords = await getCurrentPositionSilent(8000);
-      if (!coords) {
-        await ensureUpcomingHolidaysLoaded(true);
+      holidaysGpsDeniedInSession = false;
+      const gpsResult = await getCurrentPositionWithStatus(8000, {
+        enableHighAccuracy: true,
+        maximumAge: 0
+      });
+      if (!gpsResult.coords) {
+        if (gpsResult.denied) {
+          holidaysGpsDeniedInSession = true;
+        }
+        await ensureUpcomingHolidaysLoaded(true, true);
         return;
       }
-      const data = await fetchHolidaysFromServer(coords);
+      const data = await fetchHolidaysFromServer(gpsResult.coords);
       if (applyHolidaysApiPayload(data) && holidaysWidgetState.regionLabel) {
         if (typeof showToast === 'function') {
           showToast(`Feriados atualizados: ${holidaysWidgetState.regionLabel}`);
@@ -15183,7 +15252,12 @@
       refreshWhatsAppServerStatus().then(() => checkScheduledReminders());
       setInterval(checkDateRollover, 30000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) checkDateRollover();
+        if (!document.hidden) {
+          checkDateRollover();
+          if (typeof ensureUpcomingHolidaysLoaded === 'function' && (Date.now() - holidaysLastAttemptAt) >= HOLIDAYS_VISIBILITY_THROTTLE_MS) {
+            void ensureUpcomingHolidaysLoaded(false);
+          }
+        }
       });
     });
   </script>

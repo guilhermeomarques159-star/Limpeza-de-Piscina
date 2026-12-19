@@ -2266,6 +2266,7 @@ export default function App() {
         ref={iframeRef}
         title="G.M Piscinas Pro"
         src={APP_PATH}
+        allow="geolocation"
         className="block w-full h-full border-0 bg-[#e2eff4] dark:bg-[#0d1c26]"
         onLoad={() => {
           postAuthStateToIframe(syncedUser);
