@@ -1,7 +1,8 @@
-const CACHE_NAME = 'gm-piscinas-pro-v29';
+const CACHE_NAME = 'gm-piscinas-pro-v31';
 const APP_SHELL_URLS = [
   '/',
   '/manifest.json',
+  '/piscinas-pro-logo.webp',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',

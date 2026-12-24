@@ -1259,14 +1259,18 @@
       -webkit-user-drag: none !important;
       touch-action: none;
     }
-    #header-company-name.header-brand-title {
+    #header-company-name.header-brand-title,
+    .loading-brand-title {
       color: #000000 !important;
     }
-    html.dark #header-company-name.header-brand-title {
+    html.dark #header-company-name.header-brand-title,
+    html.dark .loading-brand-title {
       color: #ffffff !important;
     }
     #header-company-pro.header-brand-pro,
-    html.dark #header-company-pro.header-brand-pro {
+    html.dark #header-company-pro.header-brand-pro,
+    .loading-brand-pro,
+    html.dark .loading-brand-pro {
       color: #1685ab !important;
     }
     .piscineiro-shirt { fill: #0a7396; }
@@ -1974,6 +1978,11 @@
     const FORECAST_VISIBILITY_PREF_KEY = 'gm_hide_monthly_forecast';
     const REMINDER_TEMPLATE_PREF_KEY = 'gm_reminder_template_pref_v1';
     const DEFAULT_APP_REMINDER_TEMPLATE = `LEMBRETE DE PAGAMENTO\n[Nome da empresa]\n\n[Saudação], [Nome do cliente]!\n\nPassando para lembrar que o pagamento mensal do serviço de manutenção da piscina, no valor de *R$ [Valor]*, vence no dia [Data].\n\nDesde já agradeço pela preferência!`;
+    const DEFAULT_OVERDUE_REMINDER_TEMPLATE = `[Saudação], [Nome do Cliente], tudo bem?\nPassando apenas para lembrar que a sua mensalidade referente ao mês de [Mês], no valor de R$ [Valor], venceu no dia [Data de Vencimento] e ainda consta em aberto em nosso sistema.\nCaso o pagamento já tenha sido realizado, por favor, desconsidere esta mensagem e nos envie o comprovante para darmos baixa.\nSe precisar da segunda via do boleto ou da chave Pix para facilitar, é só me avisar por aqui!\nAtenciosamente,\n[Seu Nome / Nome da Empresa]`;
+    const MONTH_NAMES_PT = [
+      'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+      'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+    ];
     const LEGACY_APP_REMINDER_TEMPLATES = [
       `LEMBRETE DE PAGAMENTO\n\nOlá, [Nome do cliente]! Passando para lembrar que o pagamento mensal do serviço de manutenção da piscina, no valor de R$ [Valor], vence no dia [Data].\n\nAgradecemos pela preferência!\n\n[Nome da empresa]`,
       `LEMBRETE DE PAGAMENTO\n\n[Saudação], [Nome do cliente]! Passando para lembrar que o pagamento mensal do serviço de manutenção da piscina, no valor de R$ [Valor], vence no dia [Data].\n\nDesde já agradeço pela preferência!\n\n[Nome da empresa]`
@@ -3245,17 +3254,41 @@
       showToast('Valor do estoque baixado.');
     }
 
+    function getMonthNameFromISODate(isoDate) {
+      const parts = String(isoDate || '').slice(0, 10).split('-');
+      if (parts.length !== 3) return '';
+      const monthIdx = Number(parts[1]) - 1;
+      return MONTH_NAMES_PT[monthIdx] || '';
+    }
+
+    function isClientDateOverdue(client, targetDate = null) {
+      if (!client) return false;
+      const cleanTarget = targetDate ? String(targetDate).trim().slice(0, 10) : '';
+      const effectiveDate = cleanTarget || String(client.dueDate || '').trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) return false;
+      return getOverdueDays(effectiveDate) > 0;
+    }
+
     function buildReminderMessage(client, targetDate = null) {
-      const tpl = (state.reminderSettings && state.reminderSettings.template) || DEFAULT_APP_REMINDER_TEMPLATE;
       const cleanTarget = targetDate ? String(targetDate).trim().slice(0, 10) : '';
       const effectiveDate = cleanTarget || client.dueDate;
+      const isOverdue = isClientDateOverdue(client, cleanTarget || null);
+      const tpl = isOverdue
+        ? DEFAULT_OVERDUE_REMINDER_TEMPLATE
+        : ((state.reminderSettings && state.reminderSettings.template) || DEFAULT_APP_REMINDER_TEMPLATE);
       const effectiveAmount = getClientReminderValueForDate(client, cleanTarget || null);
       const valFormatted = Number(effectiveAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const dateBR = formatDateBR(effectiveDate);
+      const monthName = getMonthNameFromISODate(effectiveDate);
+      const companyName = state.company.name || 'Nossa Empresa';
       return formatReminderTemplateForDisplay(tpl)
         .replace(/\[\s*nome\s+do\s+cliente\s*\]/gi, client.name)
+        .replace(/\[\s*m[eê]s\s*\]/gi, monthName)
         .replace(/\[\s*valor\s*\]/gi, valFormatted)
-        .replace(/\[\s*data\s*\]/gi, formatDateBR(effectiveDate))
-        .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, state.company.name || 'Nossa Empresa');
+        .replace(/\[\s*data\s+de\s+vencimento\s*\]/gi, dateBR)
+        .replace(/\[\s*data\s*\]/gi, dateBR)
+        .replace(/\[\s*seu\s+nome\s*\/\s*nome\s+da\s+empresa\s*\]/gi, companyName)
+        .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, companyName);
     }
 
     // Determine if client qualifies for a reminder stage today
@@ -3619,16 +3652,14 @@
 
     function renderCloudLoadingScreen() {
       return `
-        <div class="tab-content flex flex-col items-center justify-center min-h-[58dvh] text-center px-6 py-12">
-          <div class="bg-white rounded-[28px] border border-sky-200/80 shadow-card p-8 max-w-sm w-full space-y-4">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-[#e6f4f9] text-[#0a7396] flex items-center justify-center">
-              <i data-lucide="loader-2" class="w-7 h-7 animate-spin stroke-[2.4]"></i>
+        <div class="tab-content flex items-center justify-center min-h-[62dvh] px-6 py-12 select-none" aria-label="Piscinas Pro">
+          <div class="flex items-center gap-3 sm:gap-3.5 animate-pulse">
+            <div class="w-12 h-[54px] sm:w-14 sm:h-[62px] shrink-0 overflow-hidden pointer-events-none select-none">
+              <span class="app-header-brand-mark" aria-hidden="true"></span>
             </div>
-            <div class="space-y-1.5">
-              <h3 class="font-display font-extrabold text-lg text-[#0f2530]">Sincronizando clientes...</h3>
-              <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                Carregando seus clientes e dados salvos na nuvem.
-              </p>
+            <div class="flex items-center gap-1.5 sm:gap-2 leading-none pointer-events-none select-none">
+              <span class="loading-brand-title font-display font-extrabold text-[28px] sm:text-[34px] leading-none tracking-tight">Piscinas</span>
+              <span class="loading-brand-pro font-display font-extrabold text-[28px] sm:text-[34px] leading-none tracking-tight">Pro</span>
             </div>
           </div>
         </div>
@@ -4457,9 +4488,10 @@
       const addClientToDateGroup = (dateKey, client) => {
         if (!dateKey || !/^\d{4}-\d{2}-\d{2}/.test(dateKey) || !client) return;
         const [yStr, mStr] = dateKey.split('-');
-        if (Number(yStr) !== curYear || Number(mStr) !== curMonth) return;
-
         const cleanDateKey = dateKey.slice(0, 10);
+        const isCurrentMonth = Number(yStr) === curYear && Number(mStr) === curMonth;
+        const isOverdueDate = /^\d{4}-\d{2}-\d{2}$/.test(cleanDateKey) && getOverdueDays(cleanDateKey) > 0;
+        if (!isCurrentMonth && !isOverdueDate) return;
         if (!groupMap.has(cleanDateKey)) {
           groupMap.set(cleanDateKey, {
             date: cleanDateKey,
@@ -4912,12 +4944,34 @@
                               </div>
                             </div>
 
-                            ${hasPhone ? `
+                            ${hasPhone ? (diff > 0 ? (serverWhatsAppConfigured ? `
+                              <button
+                                type="button"
+                                onclick="sendSingleWhatsAppReminder('${client.id}', 'Atrasado (${diff}d)', '${escapeHTML(group.date)}')"
+                                title="Reenviar cobrança de atraso"
+                                class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-red-600 hover:bg-red-700 text-white inline-flex items-center gap-1 shrink-0 active:scale-95 transition"
+                              >
+                                <i data-lucide="send" class="w-3 h-3"></i>
+                                <span>Reenviar</span>
+                              </button>
+                            ` : `
+                              <a
+                                href="${escapeHTML(getClientWhatsAppHref(client, group.date))}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onclick="recordManualWhatsAppClick('${client.id}', 'Atrasado (${diff}d)')"
+                                title="Reenviar cobrança de atraso"
+                                class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-red-600 hover:bg-red-700 text-white inline-flex items-center gap-1 shrink-0 active:scale-95 transition"
+                              >
+                                <i data-lucide="send" class="w-3 h-3"></i>
+                                <span>Reenviar</span>
+                              </a>
+                            `) : `
                               <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shrink-0">
                                 <i data-lucide="phone" class="w-3 h-3"></i>
                                 <span>Na fila</span>
                               </span>
-                            ` : `
+                            `) : `
                               <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800 inline-flex items-center gap-1 shrink-0">
                                 <i data-lucide="phone-off" class="w-3 h-3"></i>
                                 <span>${rawPhone ? 'Tel. inválido' : 'Sem telefone'}</span>
@@ -6221,7 +6275,7 @@
     }
 
     // WhatsApp Single Reminder (direct via server API when configured, with reliable manual fallback)
-    async function sendSingleWhatsAppReminder(clientId, stage = 'Lembrete Manual') {
+    async function sendSingleWhatsAppReminder(clientId, stage = 'Lembrete Manual', targetDate = null) {
       const client = state.clients.find(c => c.id === clientId);
       if (!client) return;
       const phone = cleanPhoneForWhatsApp(client.whatsapp);
@@ -6230,7 +6284,7 @@
         return;
       }
 
-      const message = buildReminderMessage(client);
+      const message = buildReminderMessage(client, targetDate);
 
       if (!serverWhatsAppConfigured) {
         openWhatsAppManualUrl(phone, message);
@@ -6257,7 +6311,8 @@
       openManualWhatsAppFallbackModal(
         client,
         stage,
-        result.configured === false ? '' : (result.error || 'Não foi possível enviar automaticamente.')
+        result.configured === false ? '' : (result.error || 'Não foi possível enviar automaticamente.'),
+        targetDate
       );
     }
 
@@ -6480,8 +6535,8 @@
                 <p class="text-base font-extrabold text-[#0f2530] truncate">${escapeHTML(client.name)}</p>
                 <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(client.whatsapp || '')} · ${formatCurrency(queueAmount)}</p>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${manualQueueState.openedCurrent ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-800'}">
-                ${manualQueueState.openedCurrent ? 'WhatsApp aberto' : 'Aguardando'}
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${manualQueueState.openedCurrent ? 'bg-emerald-100 text-emerald-700' : isClientDateOverdue(client, queueDate) ? 'bg-red-100 text-red-700' : 'bg-sky-100 text-sky-800'}">
+                ${manualQueueState.openedCurrent ? 'WhatsApp aberto' : isClientDateOverdue(client, queueDate) ? 'Msg. de atraso' : 'Aguardando'}
               </span>
             </div>
 
@@ -6897,7 +6952,7 @@
                       <p class="text-[11px] text-slate-500 truncate">
                         ${formatCurrency(batchAmount)} · ${hasPhone ? escapeHTML(client.whatsapp) : 'Sem WhatsApp'}
                       </p>
-                      <span class="inline-block text-[10px] font-bold text-slate-500 mt-0.5">${escapeHTML(statusText)}</span>
+                      <span class="inline-block text-[10px] font-bold ${isClientDateOverdue(client, chosenDate) ? 'text-red-600' : 'text-slate-500'} mt-0.5">${escapeHTML(isClientDateOverdue(client, chosenDate) ? `${statusText} · Msg. de atraso` : statusText)}</span>
                     </div>
                   </label>
                   ${hasPhone ? `

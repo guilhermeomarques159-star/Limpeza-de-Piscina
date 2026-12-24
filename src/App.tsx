@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteUser, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { Download, Loader2, RefreshCw, Share, X } from 'lucide-react';
+import { Download, RefreshCw, Share, X } from 'lucide-react';
 import { auth, googleAuthProvider } from './lib/firebase.ts';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { usePwaInstall } from './hooks/usePwaInstall.ts';
@@ -2232,11 +2232,26 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="min-h-[100dvh] w-full bg-[#e2eff4] dark:bg-[#09131a] flex flex-col items-center justify-center gap-3 p-6">
-        <Loader2 className="w-8 h-8 animate-spin text-[#0a7396] dark:text-[#38bdf8]" />
-        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-          Carregando G.M Piscinas Pro...
-        </p>
+      <div
+        className="min-h-[100dvh] w-full bg-[#e2eff4] dark:bg-[#09131a] flex items-center justify-center p-6 select-none"
+        aria-label="Piscinas Pro"
+      >
+        <div className="flex items-center gap-3 sm:gap-3.5 animate-pulse">
+          <img
+            src="/piscinas-pro-logo.webp"
+            alt="Piscinas Pro"
+            draggable={false}
+            className="w-12 h-[54px] sm:w-14 sm:h-[62px] object-contain shrink-0 pointer-events-none select-none bg-transparent"
+          />
+          <div className="flex items-center gap-1.5 sm:gap-2 leading-none pointer-events-none select-none">
+            <span className="font-display font-extrabold text-[28px] sm:text-[34px] leading-none tracking-tight text-black dark:text-white">
+              Piscinas
+            </span>
+            <span className="font-display font-extrabold text-[28px] sm:text-[34px] leading-none tracking-tight text-[#1685ab]">
+              Pro
+            </span>
+          </div>
+        </div>
       </div>
     );
   }
