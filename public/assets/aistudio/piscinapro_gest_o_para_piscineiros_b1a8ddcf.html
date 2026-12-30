@@ -3816,7 +3816,7 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v7';
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v8';
     const HOLIDAYS_GEO_PREF_KEY = 'gm_holidays_geo_pref_v1';
     const HOLIDAYS_CACHE_TTL_MS = 15 * 60 * 1000;
     const HOLIDAYS_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
@@ -3916,7 +3916,13 @@
     }
 
     const HOLIDAY_MONTH_ABBR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-    const HOLIDAY_WEEKDAY_ABBR = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+    const HOLIDAY_WEEKDAY_FULL = ['Domingo', 'Segunda-Feira', 'Terça-Feira', 'Quarta-Feira', 'Quinta-Feira', 'Sexta-Feira', 'Sábado'];
+
+    function formatHolidayDisplayName(name) {
+      return String(name || '')
+        .replace(/\s*\((?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)(?:-feira)?\)\s*$/i, '')
+        .trim();
+    }
 
     function formatHolidayShortDate(isoDate) {
       const parts = String(isoDate || '').split('-');
@@ -3931,7 +3937,7 @@
       if (parts.length !== 3) return '';
       const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
       if (Number.isNaN(d.getTime())) return '';
-      return HOLIDAY_WEEKDAY_ABBR[d.getDay()] || '';
+      return HOLIDAY_WEEKDAY_FULL[d.getDay()] || '';
     }
 
     function getAllUpcomingHolidaysToDisplay() {
@@ -4015,12 +4021,13 @@
         const meta = HOLIDAY_TYPE_META[item.type] || HOLIDAY_TYPE_META.nacional;
         const dateLabel = formatHolidayShortDate(item.date);
         const weekdayLabel = formatHolidayWeekdayLabel(item.date);
+        const displayName = formatHolidayDisplayName(item.name);
         blocks.push(`
           <div class="holiday-row ${meta.rowClass}">
             <span class="holiday-date-pill">${escapeHTML(dateLabel)}</span>
             <div class="flex-1 min-w-0">
-              <span class="holiday-name-text text-xs font-bold text-[#0f2530] block truncate">${escapeHTML(item.name || '')}</span>
-              ${weekdayLabel ? `<span class="text-[10px] font-semibold text-slate-500 leading-tight block capitalize">${escapeHTML(weekdayLabel)}${item.date === todayISO ? ' · Hoje' : ''}</span>` : ''}
+              <span class="holiday-name-text text-xs font-bold text-[#0f2530] block truncate">${escapeHTML(displayName)}</span>
+              ${weekdayLabel ? `<span class="text-[10px] font-semibold text-slate-500 leading-tight block">${escapeHTML(weekdayLabel)}${item.date === todayISO ? ' · Hoje' : ''}</span>` : ''}
             </div>
             <span class="holiday-tag-label">${escapeHTML(meta.label)}</span>
           </div>
@@ -4054,14 +4061,7 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
-            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-nacional"></i><span>Nacional</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-estadual"></i><span>Estadual</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-municipal"></i><span>Municipal</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-facultativo"></i><span>Facultativo</span></span>
-          </div>
-
-          <div id="all-holidays-modal-body" class="max-h-[54vh] overflow-y-auto pr-1">
+          <div id="all-holidays-modal-body" class="max-h-[58vh] overflow-y-auto pr-1">
             ${renderAllHolidaysModalBodyHTML()}
           </div>
 
@@ -4082,6 +4082,7 @@
       const hasRegion = Boolean(holidaysWidgetState.regionUf);
       const regionText = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
 
+      const todayISO = getRelativeDateISO(0);
       return `
         <div class="mb-2">
           <div class="flex items-center justify-between gap-2 min-w-0">
@@ -4095,12 +4096,6 @@
               <span class="truncate">${escapeHTML(regionText)}</span>
             </button>
           </div>
-          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-1.5 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
-            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Nacional"><i class="holiday-dot holiday-dot-nacional"></i><span>Nacional</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Estadual"><i class="holiday-dot holiday-dot-estadual"></i><span>Estadual</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Feriado Municipal"><i class="holiday-dot holiday-dot-municipal"></i><span>Municipal</span></span>
-            <span class="inline-flex items-center gap-1 whitespace-nowrap" title="Ponto Facultativo"><i class="holiday-dot holiday-dot-facultativo"></i><span>Facultativo</span></span>
-          </div>
         </div>
         ${items.length === 0 ? `
           <div class="flex items-center gap-2 py-1.5 px-2 text-[11px] text-slate-500">
@@ -4111,10 +4106,15 @@
             ${items.map(item => {
               const meta = HOLIDAY_TYPE_META[item.type] || HOLIDAY_TYPE_META.nacional;
               const dateLabel = formatHolidayShortDate(item.date);
+              const weekdayLabel = formatHolidayWeekdayLabel(item.date);
+              const displayName = formatHolidayDisplayName(item.name);
               return `
                 <div class="holiday-row ${meta.rowClass}">
                   <span class="holiday-date-pill">${escapeHTML(dateLabel)}</span>
-                  <span class="holiday-name-text text-xs font-bold text-[#0f2530] truncate flex-1 min-w-0">${escapeHTML(item.name || '')}</span>
+                  <div class="flex-1 min-w-0">
+                    <span class="holiday-name-text text-xs font-bold text-[#0f2530] block truncate">${escapeHTML(displayName)}</span>
+                    ${weekdayLabel ? `<span class="text-[10px] font-semibold text-slate-500 leading-tight block">${escapeHTML(weekdayLabel)}${item.date === todayISO ? ' · Hoje' : ''}</span>` : ''}
+                  </div>
                   <span class="holiday-tag-label">${escapeHTML(meta.label)}</span>
                 </div>
               `;

@@ -555,13 +555,13 @@ function getYearHolidays(year: number, uf: string, city: string): HolidayItem[] 
   const easter = computeEasterSundayUTC(year);
   pushUnique({
     date: dateToISO(addDaysUTC(easter, -48)),
-    name: 'Carnaval (Segunda)',
+    name: 'Carnaval',
     type: 'facultativo',
     scope: 'Brasil',
   });
   pushUnique({
     date: dateToISO(addDaysUTC(easter, -47)),
-    name: 'Carnaval (Terça)',
+    name: 'Carnaval',
     type: 'facultativo',
     scope: 'Brasil',
   });
