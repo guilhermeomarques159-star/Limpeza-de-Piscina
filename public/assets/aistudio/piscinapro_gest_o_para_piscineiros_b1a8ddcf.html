@@ -7750,9 +7750,9 @@
       const isComplete = grpTotal > 0 && grpDone === grpTotal;
 
       const getRouteStatusSortRank = (status) => {
-        if (status === 'pending') return 0;
+        if (status === 'pending') return 1;
         if (status === 'done') return 2;
-        return 1;
+        return 0;
       };
       const sortedClients = [...group.visibleItems].sort((a, b) => {
         const rankDiff = getRouteStatusSortRank(a.status) - getRouteStatusSortRank(b.status);
