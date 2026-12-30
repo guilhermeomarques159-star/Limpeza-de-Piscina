@@ -1,3 +1,5 @@
+import municipalDb from '../data/brazilMunicipalHolidays.json' with { type: 'json' };
+
 export type HolidayType = 'nacional' | 'estadual' | 'municipal' | 'facultativo';
 
 export interface HolidayItem {
@@ -6,6 +8,10 @@ export interface HolidayItem {
   type: HolidayType;
   scope?: string; // e.g., "SP", "São Paulo - SP"
 }
+
+type MunicipalTuple = [number, number, string]; // [month, day, name]
+const EXTENDED_MUNICIPAL = (municipalDb.holidays || {}) as unknown as Record<string, MunicipalTuple[]>;
+const MUNICIPAL_CORPUS_CHRISTI = new Set<string>(Array.isArray(municipalDb.corpusChristi) ? municipalDb.corpusChristi : []);
 
 interface FixedHolidayRule {
   month: number; // 1-12
@@ -610,15 +616,42 @@ function getYearHolidays(year: number, uf: string, city: string): HolidayItem[] 
     }
   }
 
-  // Municipal Holidays
+  // Municipal Holidays (curated list + full 3,826-municipality dataset)
   if (normUF && city) {
     const normalizedCity = normalizeCityKey(city, normUF);
     const cityKey = `${normUF}:${normalizedCity}`;
+    const coveredMunDates = new Set<string>();
     const munList = MUNICIPAL_FIXED[cityKey] || [];
     for (const h of munList) {
+      coveredMunDates.add(`${h.month}|${h.day}`);
       pushUnique({
         date: formatISO(year, h.month, h.day),
         name: h.name,
+        type: 'municipal',
+        scope: `${city} - ${normUF}`,
+      });
+    }
+    const extList = EXTENDED_MUNICIPAL[cityKey] || [];
+    for (const entry of extList) {
+      if (!Array.isArray(entry) || entry.length < 3) continue;
+      const month = Number(entry[0]);
+      const day = Number(entry[1]);
+      const name = String(entry[2] || 'Feriado Municipal').trim();
+      if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) continue;
+      const mdKey = `${month}|${day}`;
+      if (coveredMunDates.has(mdKey)) continue;
+      coveredMunDates.add(mdKey);
+      pushUnique({
+        date: formatISO(year, month, day),
+        name: name || 'Feriado Municipal',
+        type: 'municipal',
+        scope: `${city} - ${normUF}`,
+      });
+    }
+    if (MUNICIPAL_CORPUS_CHRISTI.has(cityKey)) {
+      pushUnique({
+        date: dateToISO(addDaysUTC(easter, 60)),
+        name: 'Corpus Christi',
         type: 'municipal',
         scope: `${city} - ${normUF}`,
       });
