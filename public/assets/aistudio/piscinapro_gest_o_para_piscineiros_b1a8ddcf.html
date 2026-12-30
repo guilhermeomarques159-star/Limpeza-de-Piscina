@@ -4463,7 +4463,14 @@
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-start gap-1.5 min-w-0 flex-1 text-xs sm:text-sm font-semibold text-white leading-snug drop-shadow-xs">
                   <i data-lucide="droplet" class="w-4 h-4 text-sky-300 shrink-0 mt-0.5"></i>
-                  <span class="min-w-0 break-words">${escapeHTML(state.company.name || 'G.M Piscinas Pro')}, ${getGreetingByHour()}</span>
+                  <span class="min-w-0 break-words">${escapeHTML((() => {
+                    const authUser = appAuthState && appAuthState.user ? appAuthState.user : null;
+                    const accountName = authUser && typeof authUser.nome === 'string' ? authUser.nome.trim() : '';
+                    if (accountName) return accountName;
+                    const email = authUser && typeof authUser.email === 'string' ? authUser.email.trim() : '';
+                    if (email && email.includes('@')) return email.split('@')[0];
+                    return 'G.M Piscinas Pro';
+                  })())}, ${getGreetingByHour()}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0 pt-1.5" aria-hidden="true">
                   ${HERO_POOL_SCENES.map((_, idx) => `
