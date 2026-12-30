@@ -3808,7 +3808,8 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v3';
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v4';
+    const HOLIDAYS_GEO_PREF_KEY = 'gm_holidays_geo_pref_v1';
     const HOLIDAYS_CACHE_TTL_MS = 15 * 60 * 1000;
     const HOLIDAYS_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
     const HOLIDAY_TYPE_META = {
@@ -3832,6 +3833,26 @@
     let holidaysFetchInFlight = false;
     let holidaysLastAttemptAt = 0;
     let holidaysGpsDeniedInSession = false;
+    let holidaysPermissionWatcherAttached = false;
+
+    function getHolidaysGeoPref() {
+      try {
+        const v = String(localStorage.getItem(HOLIDAYS_GEO_PREF_KEY) || '').trim();
+        return (v === 'granted' || v === 'denied' || v === 'asked') ? v : '';
+      } catch {
+        return '';
+      }
+    }
+
+    function setHolidaysGeoPref(value) {
+      try {
+        if (value === 'granted' || value === 'denied' || value === 'asked') {
+          localStorage.setItem(HOLIDAYS_GEO_PREF_KEY, value);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
 
     function loadCachedHolidaysState() {
       try {
@@ -3881,6 +3902,7 @@
     }
 
     const HOLIDAY_MONTH_ABBR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const HOLIDAY_WEEKDAY_ABBR = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
     function formatHolidayShortDate(isoDate) {
       const parts = String(isoDate || '').split('-');
@@ -3890,16 +3912,129 @@
       return `${parts[2]}/${monthAbbr}`;
     }
 
-    function getUpcomingHolidaysToDisplay() {
+    function formatHolidayWeekdayLabel(isoDate) {
+      const parts = String(isoDate || '').split('-');
+      if (parts.length !== 3) return '';
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (Number.isNaN(d.getTime())) return '';
+      return HOLIDAY_WEEKDAY_ABBR[d.getDay()] || '';
+    }
+
+    function getAllUpcomingHolidaysToDisplay() {
       const todayISO = getRelativeDateISO(0);
       const list = Array.isArray(holidaysWidgetState.holidays) ? holidaysWidgetState.holidays : [];
-      return list
-        .filter(item => {
-          if (!item || typeof item.date !== 'string' || item.date < todayISO) return false;
-          const normName = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-          return !normName.startsWith('vespera');
-        })
-        .slice(0, 2);
+      return list.filter(item => {
+        if (!item || typeof item.date !== 'string' || item.date < todayISO) return false;
+        const normName = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return !normName.startsWith('vespera');
+      });
+    }
+
+    function getUpcomingHolidaysToDisplay() {
+      return getAllUpcomingHolidaysToDisplay().slice(0, 2);
+    }
+
+    function renderAllHolidaysModalBodyHTML() {
+      const allItems = getAllUpcomingHolidaysToDisplay();
+      if (allItems.length === 0) {
+        return `
+          <div class="py-8 text-center text-xs text-slate-500">
+            ${holidaysWidgetState.loading ? 'Identificando sua cidade e feriados...' : 'Nenhum feriado próximo encontrado.'}
+          </div>
+        `;
+      }
+
+      const todayISO = getRelativeDateISO(0);
+      const currentYear = todayISO.slice(0, 4);
+      let lastYear = '';
+      const blocks = [];
+      for (const item of allItems) {
+        const year = String(item.date || '').slice(0, 4);
+        if (year && year !== lastYear) {
+          lastYear = year;
+          const isNextYear = year !== currentYear;
+          blocks.push(`
+            <div class="flex items-center gap-2 ${blocks.length > 0 ? 'pt-3' : 'pt-0.5'} pb-1">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider ${isNextYear ? 'text-[#0a7396]' : 'text-slate-500'}">${escapeHTML(year)}</span>
+              <div class="h-px bg-slate-200 flex-1"></div>
+            </div>
+          `);
+        }
+        const meta = HOLIDAY_TYPE_META[item.type] || HOLIDAY_TYPE_META.nacional;
+        const dateLabel = formatHolidayShortDate(item.date);
+        const weekdayLabel = formatHolidayWeekdayLabel(item.date);
+        blocks.push(`
+          <div class="holiday-row ${meta.rowClass}">
+            <span class="holiday-date-pill">${escapeHTML(dateLabel)}</span>
+            <div class="flex-1 min-w-0">
+              <span class="holiday-name-text text-xs font-bold text-[#0f2530] block truncate">${escapeHTML(item.name || '')}</span>
+              ${weekdayLabel ? `<span class="text-[10px] font-semibold text-slate-500 leading-tight block capitalize">${escapeHTML(weekdayLabel)}${item.date === todayISO ? ' · Hoje' : ''}</span>` : ''}
+            </div>
+            <span class="holiday-tag-label">${escapeHTML(meta.label)}</span>
+          </div>
+        `);
+      }
+      return `<div class="space-y-1.5">${blocks.join('')}</div>`;
+    }
+
+    function updateAllHolidaysModalIfOpen() {
+      const bodyEl = document.getElementById('all-holidays-modal-body');
+      const regionEl = document.getElementById('all-holidays-modal-region');
+      if (!bodyEl) return;
+      bodyEl.innerHTML = renderAllHolidaysModalBodyHTML();
+      if (regionEl) {
+        const count = getAllUpcomingHolidaysToDisplay().length;
+        const regionLabel = holidaysWidgetState.regionLabel || 'Brasil';
+        regionEl.textContent = count > 0 ? `${regionLabel} · ${count} ${count === 1 ? 'data futura' : 'datas futuras'}` : regionLabel;
+      }
+    }
+
+    function openAllHolidaysModal() {
+      const allItems = getAllUpcomingHolidaysToDisplay();
+      const regionLabel = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
+      const subtitleText = allItems.length > 0
+        ? `${regionLabel} · ${allItems.length} ${allItems.length === 1 ? 'data futura' : 'datas futuras'}`
+        : regionLabel;
+
+      openModal(`
+        <div class="p-5 sm:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
+                <i data-lucide="calendar-days" class="w-5 h-5 stroke-[2.2]"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-display font-bold text-lg text-[#0f2530] leading-tight">Próximos Feriados</h3>
+                <p id="all-holidays-modal-region" class="text-xs text-slate-500 mt-0.5 truncate">${escapeHTML(subtitleText)}</p>
+              </div>
+            </div>
+            <button type="button" onclick="closeModal()" aria-label="Fechar"
+              class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition shrink-0">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-nacional"></i><span>Nacional</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-estadual"></i><span>Estadual</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-municipal"></i><span>Municipal</span></span>
+            <span class="inline-flex items-center gap-1 whitespace-nowrap"><i class="holiday-dot holiday-dot-facultativo"></i><span>Facultativo</span></span>
+          </div>
+
+          <div id="all-holidays-modal-body" class="max-h-[54vh] overflow-y-auto pr-1">
+            ${renderAllHolidaysModalBodyHTML()}
+          </div>
+
+          <button type="button" onclick="closeModal()"
+            class="w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm transition active:scale-[0.99]">
+            Fechar
+          </button>
+        </div>
+      `);
+
+      if (!holidaysWidgetState.loaded && !holidaysFetchInFlight) {
+        void ensureUpcomingHolidaysLoaded(false);
+      }
     }
 
     function renderHomeHolidaysInnerHTML() {
@@ -3951,7 +4086,11 @@
 
     function renderHomeHolidaysWidgetHTML() {
       return `
-        <div id="home-holidays-widget" class="holiday-strip-card rounded-[22px] px-3 py-2.5 sm:px-3.5 sm:py-3 border shadow-card">
+        <div id="home-holidays-widget" role="button" tabindex="0"
+          onclick="openAllHolidaysModal()"
+          onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openAllHolidaysModal(); }"
+          aria-label="Ver todos os próximos feriados"
+          class="holiday-strip-card rounded-[22px] px-3 py-2.5 sm:px-3.5 sm:py-3 border shadow-card cursor-pointer active:scale-[0.99] transition">
           ${renderHomeHolidaysInnerHTML()}
         </div>
       `;
@@ -3959,11 +4098,13 @@
 
     function updateHomeHolidaysWidgetDOM() {
       const el = document.getElementById('home-holidays-widget');
-      if (!el) return;
-      el.innerHTML = renderHomeHolidaysInnerHTML();
-      if (typeof lucide !== 'undefined' && lucide.createIcons) {
-        lucide.createIcons({ root: el });
+      if (el) {
+        el.innerHTML = renderHomeHolidaysInnerHTML();
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons({ root: el });
+        }
       }
+      updateAllHolidaysModalIfOpen();
     }
 
     async function fetchHolidaysFromServer(params = {}) {
@@ -4065,7 +4206,7 @@
           {
             enableHighAccuracy: Boolean(options.enableHighAccuracy),
             timeout: timeoutMs,
-            maximumAge: typeof options.maximumAge === 'number' ? options.maximumAge : 5 * 60 * 1000
+            maximumAge: typeof options.maximumAge === 'number' ? options.maximumAge : 60 * 1000
           }
         );
       });
@@ -4092,28 +4233,67 @@
       }
 
       try {
-        // 1. Try current GPS position automatically when permission isn't explicitly denied
-        let shouldTryGps = !skipGps && (!holidaysGpsDeniedInSession || force);
+        // 1. Check geolocation permission so the prompt appears at most ONCE.
+        // Once permanently granted, silently read current position so city changes update automatically.
+        let geoPref = getHolidaysGeoPref();
+        let shouldTryGps = !skipGps && !holidaysGpsDeniedInSession;
+        let hasPermissionApi = false;
+
         if (shouldTryGps && typeof navigator !== 'undefined' && navigator.permissions && navigator.permissions.query) {
           try {
             const perm = await navigator.permissions.query({ name: 'geolocation' });
-            if (perm && perm.state === 'denied') {
-              holidaysGpsDeniedInSession = true;
-              shouldTryGps = false;
+            if (perm && typeof perm.state === 'string') {
+              hasPermissionApi = true;
+              if (!holidaysPermissionWatcherAttached && typeof perm.addEventListener === 'function') {
+                holidaysPermissionWatcherAttached = true;
+                perm.addEventListener('change', () => {
+                  if (perm.state === 'granted') {
+                    holidaysGpsDeniedInSession = false;
+                    setHolidaysGeoPref('granted');
+                    void ensureUpcomingHolidaysLoaded(true, false);
+                  } else if (perm.state === 'denied') {
+                    holidaysGpsDeniedInSession = true;
+                    setHolidaysGeoPref('denied');
+                  }
+                });
+              }
+
+              if (perm.state === 'granted') {
+                setHolidaysGeoPref('granted');
+                geoPref = 'granted';
+                shouldTryGps = true;
+              } else if (perm.state === 'denied') {
+                holidaysGpsDeniedInSession = true;
+                setHolidaysGeoPref('denied');
+                shouldTryGps = false;
+              } else {
+                // 'prompt': only ask automatically if we haven't asked before
+                shouldTryGps = (geoPref === '');
+              }
             }
           } catch {
             // Ignore permissions API limitations
           }
         }
 
+        if (shouldTryGps && !hasPermissionApi) {
+          // Without Permissions API, only auto-call when never asked or already granted
+          shouldTryGps = (geoPref === '' || geoPref === 'granted');
+        }
+
         if (shouldTryGps) {
+          if (geoPref === '') {
+            setHolidaysGeoPref('asked');
+          }
           const gpsResult = await getCurrentPositionWithStatus(force ? 8000 : 6000, {
             enableHighAccuracy: force,
-            maximumAge: force ? 0 : 5 * 60 * 1000
+            maximumAge: force ? 0 : 60 * 1000
           });
           if (gpsResult.denied) {
             holidaysGpsDeniedInSession = true;
+            setHolidaysGeoPref('denied');
           } else if (gpsResult.coords) {
+            setHolidaysGeoPref('granted');
             const gpsData = await fetchHolidaysFromServer(gpsResult.coords);
             if (applyHolidaysApiPayload(gpsData) && holidaysWidgetState.regionUf) {
               return;
@@ -4169,10 +4349,12 @@
       if (!gpsResult.coords) {
         if (gpsResult.denied) {
           holidaysGpsDeniedInSession = true;
+          setHolidaysGeoPref('denied');
         }
         await ensureUpcomingHolidaysLoaded(true, true);
         return;
       }
+      setHolidaysGeoPref('granted');
       const data = await fetchHolidaysFromServer(gpsResult.coords);
       if (applyHolidaysApiPayload(data) && holidaysWidgetState.regionLabel) {
         if (typeof showToast === 'function') {

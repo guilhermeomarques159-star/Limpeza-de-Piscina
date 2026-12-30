@@ -645,7 +645,7 @@ export function getUpcomingBrazilianHolidays(params: {
   const startYear = Number(fromISO.slice(0, 4)) || new Date().getFullYear();
   const normUF = normalizeBrazilianUF(params.uf || '');
   const cleanCity = String(params.city || '').trim();
-  const limit = Math.max(1, Math.min(20, Number(params.limit) || 12));
+  const limit = Math.max(1, Math.min(120, Number(params.limit) || 60));
 
   const all = [
     ...getYearHolidays(startYear, normUF, cleanCity),

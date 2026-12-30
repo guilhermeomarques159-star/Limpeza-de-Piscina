@@ -1169,7 +1169,7 @@ app.get('/api/feriados', async (req, res) => {
     fromDateISO: fromDate,
     uf,
     city,
-    limit: 12,
+    limit: 60,
   });
 
   const label = uf ? (city ? `${city} - ${uf}` : uf) : '';
