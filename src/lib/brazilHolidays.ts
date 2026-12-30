@@ -652,21 +652,19 @@ export function getUpcomingBrazilianHolidays(params: {
     ...getYearHolidays(startYear + 1, normUF, cleanCity),
   ];
 
-  // Deduplicate same-date same-name keeping highest priority
-  const byDateAndName = new Map<string, HolidayItem>();
+  // Deduplicate by date keeping the single highest-priority holiday type
+  // (Nacional > Estadual > Municipal > Facultativo) and skipping "Véspera" entries
+  const byDate = new Map<string, HolidayItem>();
   for (const h of all) {
     if (h.date < fromISO) continue;
-    const key = `${h.date}|${normalizeTextKey(h.name)}`;
-    const existing = byDateAndName.get(key);
+    if (normalizeTextKey(h.name).startsWith('vespera')) continue;
+    const existing = byDate.get(h.date);
     if (!existing || TYPE_PRIORITY[h.type] < TYPE_PRIORITY[existing.type]) {
-      byDateAndName.set(key, h);
+      byDate.set(h.date, h);
     }
   }
 
-  return Array.from(byDateAndName.values())
-    .sort((a, b) => {
-      if (a.date !== b.date) return a.date.localeCompare(b.date);
-      return TYPE_PRIORITY[a.type] - TYPE_PRIORITY[b.type];
-    })
+  return Array.from(byDate.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, limit);
 }

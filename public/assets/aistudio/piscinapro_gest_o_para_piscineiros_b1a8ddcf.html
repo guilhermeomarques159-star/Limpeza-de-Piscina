@@ -3808,10 +3808,16 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v4';
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v5';
     const HOLIDAYS_GEO_PREF_KEY = 'gm_holidays_geo_pref_v1';
     const HOLIDAYS_CACHE_TTL_MS = 15 * 60 * 1000;
     const HOLIDAYS_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
+    const HOLIDAY_TYPE_PRIORITY = {
+      nacional: 0,
+      estadual: 1,
+      municipal: 2,
+      facultativo: 3
+    };
     const HOLIDAY_TYPE_META = {
       nacional: { label: 'Nacional', short: 'Nac', rowClass: 'holiday-row-nacional', dotClass: 'holiday-dot-nacional' },
       estadual: { label: 'Estadual', short: 'Est', rowClass: 'holiday-row-estadual', dotClass: 'holiday-dot-estadual' },
@@ -3923,11 +3929,23 @@
     function getAllUpcomingHolidaysToDisplay() {
       const todayISO = getRelativeDateISO(0);
       const list = Array.isArray(holidaysWidgetState.holidays) ? holidaysWidgetState.holidays : [];
-      return list.filter(item => {
-        if (!item || typeof item.date !== 'string' || item.date < todayISO) return false;
+      const byDate = new Map();
+      for (const item of list) {
+        if (!item || typeof item.date !== 'string' || item.date < todayISO) continue;
         const normName = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        return !normName.startsWith('vespera');
-      });
+        if (normName.startsWith('vespera')) continue;
+        const priority = Object.prototype.hasOwnProperty.call(HOLIDAY_TYPE_PRIORITY, item.type)
+          ? HOLIDAY_TYPE_PRIORITY[item.type]
+          : 99;
+        const existing = byDate.get(item.date);
+        const existingPriority = existing && Object.prototype.hasOwnProperty.call(HOLIDAY_TYPE_PRIORITY, existing.type)
+          ? HOLIDAY_TYPE_PRIORITY[existing.type]
+          : 99;
+        if (!existing || priority < existingPriority) {
+          byDate.set(item.date, item);
+        }
+      }
+      return Array.from(byDate.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
     }
 
     function getUpcomingHolidaysToDisplay() {
@@ -3998,20 +4016,14 @@
 
       openModal(`
         <div class="p-5 sm:p-6 space-y-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
-                <i data-lucide="calendar-days" class="w-5 h-5 stroke-[2.2]"></i>
-              </div>
-              <div class="min-w-0">
-                <h3 class="font-display font-bold text-lg text-[#0f2530] leading-tight">Próximos Feriados</h3>
-                <p id="all-holidays-modal-region" class="text-xs text-slate-500 mt-0.5 truncate">${escapeHTML(subtitleText)}</p>
-              </div>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl bg-[#eaf5f8] text-[#0a7396] flex items-center justify-center shrink-0">
+              <i data-lucide="calendar-days" class="w-5 h-5 stroke-[2.2]"></i>
             </div>
-            <button type="button" onclick="closeModal()" aria-label="Fechar"
-              class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition shrink-0">
-              <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
+            <div class="min-w-0">
+              <h3 class="font-display font-bold text-lg text-[#0f2530] leading-tight">Próximos Feriados</h3>
+              <p id="all-holidays-modal-region" class="text-xs text-slate-500 mt-0.5 truncate">${escapeHTML(subtitleText)}</p>
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-slate-500" aria-label="Legenda de cores">
