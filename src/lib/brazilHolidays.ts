@@ -66,6 +66,16 @@ export function normalizeBrazilianUF(raw: string | null | undefined): string {
   return STATE_NAME_TO_UF[cleaned] || '';
 }
 
+function normalizeCityKey(rawCity: string, uf: string): string {
+  let cleaned = normalizeTextKey(rawCity || '')
+    .replace(/^(?:municipio|cidade|prefeitura)\s+(?:de|do|da|dos|das)\s+/, '');
+  if (uf) {
+    const ufLower = uf.toLowerCase();
+    cleaned = cleaned.replace(new RegExp(`\\s+${ufLower}$`), '').trim();
+  }
+  return cleaned;
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -602,7 +612,8 @@ function getYearHolidays(year: number, uf: string, city: string): HolidayItem[] 
 
   // Municipal Holidays
   if (normUF && city) {
-    const cityKey = `${normUF}:${normalizeTextKey(city)}`;
+    const normalizedCity = normalizeCityKey(city, normUF);
+    const cityKey = `${normUF}:${normalizedCity}`;
     const munList = MUNICIPAL_FIXED[cityKey] || [];
     for (const h of munList) {
       pushUnique({
@@ -652,19 +663,40 @@ export function getUpcomingBrazilianHolidays(params: {
     ...getYearHolidays(startYear + 1, normUF, cleanCity),
   ];
 
-  // Deduplicate by date keeping the single highest-priority holiday type
-  // (Nacional > Estadual > Municipal > Facultativo) and skipping "Véspera" entries
-  const byDate = new Map<string, HolidayItem>();
+  // Group by date:
+  // - If a date has a Nacional holiday, keep ONLY the Nacional holiday (no others on that date).
+  // - Otherwise, keep state & municipal (and optional) holidays, deduplicating only identical names.
+  const byDate = new Map<string, HolidayItem[]>();
   for (const h of all) {
     if (h.date < fromISO) continue;
     if (normalizeTextKey(h.name).startsWith('vespera')) continue;
-    const existing = byDate.get(h.date);
-    if (!existing || TYPE_PRIORITY[h.type] < TYPE_PRIORITY[existing.type]) {
-      byDate.set(h.date, h);
-    }
+    const list = byDate.get(h.date) || [];
+    list.push(h);
+    byDate.set(h.date, list);
   }
 
-  return Array.from(byDate.values())
-    .sort((a, b) => a.date.localeCompare(b.date))
+  const finalItems: HolidayItem[] = [];
+  for (const [, dateItems] of byDate) {
+    const nationals = dateItems.filter((h) => h.type === 'nacional');
+    if (nationals.length > 0) {
+      finalItems.push(nationals[0]);
+      continue;
+    }
+    const byName = new Map<string, HolidayItem>();
+    for (const h of dateItems) {
+      const nameKey = normalizeTextKey(h.name);
+      const existing = byName.get(nameKey);
+      if (!existing || TYPE_PRIORITY[h.type] < TYPE_PRIORITY[existing.type]) {
+        byName.set(nameKey, h);
+      }
+    }
+    finalItems.push(...byName.values());
+  }
+
+  return finalItems
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return TYPE_PRIORITY[a.type] - TYPE_PRIORITY[b.type];
+    })
     .slice(0, limit);
 }

@@ -1197,6 +1197,14 @@
       border-color: rgba(56, 189, 248, 0.35);
       box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
     }
+    .protected-avatar,
+    .protected-avatar img {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
     .company-logo-slot {
       display: flex;
       align-items: center;
@@ -3808,7 +3816,7 @@
       renderCurrentView();
     }
 
-    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v5';
+    const HOLIDAYS_CACHE_KEY = 'gm_upcoming_holidays_v6';
     const HOLIDAYS_GEO_PREF_KEY = 'gm_holidays_geo_pref_v1';
     const HOLIDAYS_CACHE_TTL_MS = 15 * 60 * 1000;
     const HOLIDAYS_VISIBILITY_THROTTLE_MS = 5 * 60 * 1000;
@@ -3929,23 +3937,49 @@
     function getAllUpcomingHolidaysToDisplay() {
       const todayISO = getRelativeDateISO(0);
       const list = Array.isArray(holidaysWidgetState.holidays) ? holidaysWidgetState.holidays : [];
+      const normalizeName = (s) => String(s || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const getPriority = (type) => Object.prototype.hasOwnProperty.call(HOLIDAY_TYPE_PRIORITY, type)
+        ? HOLIDAY_TYPE_PRIORITY[type]
+        : 99;
+
       const byDate = new Map();
       for (const item of list) {
         if (!item || typeof item.date !== 'string' || item.date < todayISO) continue;
-        const normName = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const normName = normalizeName(item.name);
         if (normName.startsWith('vespera')) continue;
-        const priority = Object.prototype.hasOwnProperty.call(HOLIDAY_TYPE_PRIORITY, item.type)
-          ? HOLIDAY_TYPE_PRIORITY[item.type]
-          : 99;
-        const existing = byDate.get(item.date);
-        const existingPriority = existing && Object.prototype.hasOwnProperty.call(HOLIDAY_TYPE_PRIORITY, existing.type)
-          ? HOLIDAY_TYPE_PRIORITY[existing.type]
-          : 99;
-        if (!existing || priority < existingPriority) {
-          byDate.set(item.date, item);
-        }
+        const arr = byDate.get(item.date) || [];
+        arr.push(item);
+        byDate.set(item.date, arr);
       }
-      return Array.from(byDate.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+      const finalItems = [];
+      for (const dateItems of byDate.values()) {
+        const nationals = dateItems.filter(it => it.type === 'nacional');
+        if (nationals.length > 0) {
+          finalItems.push(nationals[0]);
+          continue;
+        }
+        const byName = new Map();
+        for (const it of dateItems) {
+          const nameKey = normalizeName(it.name);
+          const existing = byName.get(nameKey);
+          if (!existing || getPriority(it.type) < getPriority(existing.type)) {
+            byName.set(nameKey, it);
+          }
+        }
+        finalItems.push(...byName.values());
+      }
+
+      return finalItems.sort((a, b) => {
+        if (a.date !== b.date) return String(a.date).localeCompare(String(b.date));
+        return getPriority(a.type) - getPriority(b.type);
+      });
     }
 
     function getUpcomingHolidaysToDisplay() {
@@ -4001,18 +4035,12 @@
       if (!bodyEl) return;
       bodyEl.innerHTML = renderAllHolidaysModalBodyHTML();
       if (regionEl) {
-        const count = getAllUpcomingHolidaysToDisplay().length;
-        const regionLabel = holidaysWidgetState.regionLabel || 'Brasil';
-        regionEl.textContent = count > 0 ? `${regionLabel} · ${count} ${count === 1 ? 'data futura' : 'datas futuras'}` : regionLabel;
+        regionEl.textContent = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
       }
     }
 
     function openAllHolidaysModal() {
-      const allItems = getAllUpcomingHolidaysToDisplay();
-      const regionLabel = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
-      const subtitleText = allItems.length > 0
-        ? `${regionLabel} · ${allItems.length} ${allItems.length === 1 ? 'data futura' : 'datas futuras'}`
-        : regionLabel;
+      const subtitleText = holidaysWidgetState.regionLabel || (holidaysWidgetState.loading ? 'Detectando...' : 'Brasil');
 
       openModal(`
         <div class="p-5 sm:p-6 space-y-4">
@@ -14317,9 +14345,11 @@
 
       if (photoUrl) {
         return `
-          <div class="${sizeClass} rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0 overflow-hidden">
+          <div class="${sizeClass} protected-avatar rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0 overflow-hidden select-none pointer-events-none"
+            oncontextmenu="return false;" ondragstart="return false;">
             <img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(displayName)}" referrerpolicy="no-referrer" loading="lazy"
-              class="w-full h-full object-cover"
+              draggable="false" oncontextmenu="return false;" ondragstart="return false;"
+              class="w-full h-full object-cover select-none pointer-events-none"
               onerror="this.classList.add('hidden'); if (this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
             <span class="hidden">${escapeHTML(initial)}</span>
           </div>
@@ -14327,7 +14357,8 @@
       }
 
       return `
-        <div class="${sizeClass} rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0">
+        <div class="${sizeClass} protected-avatar rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0 select-none pointer-events-none"
+          oncontextmenu="return false;">
           ${escapeHTML(initial)}
         </div>
       `;
