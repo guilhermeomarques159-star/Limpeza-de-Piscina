@@ -109,6 +109,7 @@ interface SyncedUser {
   id?: number;
   nome: string;
   email: string;
+  foto_url?: string;
   ultimo_login: string;
   isAdmin: boolean;
 }
@@ -336,6 +337,7 @@ export default function App() {
         },
         body: JSON.stringify({
           nome: customNome,
+          fotoUrl: (user.photoURL || '').trim().slice(0, 512),
           deviceId: identity.deviceId,
           deviceFingerprint: identity.deviceFingerprint,
           deviceName,
@@ -358,6 +360,7 @@ export default function App() {
         id: data.usuario.id,
         nome: data.usuario.nome || customNome || (user.displayName || '').trim(),
         email: data.usuario.email || user.email || '',
+        foto_url: data.usuario.foto_url || (user.photoURL || '').trim(),
         ultimo_login: data.usuario.ultimo_login || new Date().toISOString(),
         isAdmin: Boolean(data.isAdmin),
       };
@@ -901,6 +904,7 @@ export default function App() {
         setSyncedUser({
           nome: (user.displayName || '').trim(),
           email: fallbackEmail,
+          foto_url: (user.photoURL || '').trim(),
           ultimo_login: new Date().toISOString(),
           isAdmin: false,
         });
@@ -2037,6 +2041,7 @@ export default function App() {
           setSyncedUser({
             nome: trimmedName || (credential.user.displayName || '').trim(),
             email: fallbackEmail,
+            foto_url: (credential.user.photoURL || '').trim(),
             ultimo_login: new Date().toISOString(),
             isAdmin: false,
           });

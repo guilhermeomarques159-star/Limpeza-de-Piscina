@@ -13,6 +13,7 @@ export interface UpsertUsuarioInput {
   email: string;
   nome?: string | null;
   fallbackNome?: string | null;
+  fotoUrl?: string | null;
   deviceId?: string | null;
   deviceFingerprint?: string | null;
   deviceName?: string | null;
@@ -34,7 +35,7 @@ export interface SyncedDeviceDTO {
 }
 
 export interface AdminUsuarioRow
-  extends Pick<Usuario, 'id' | 'nome' | 'email' | 'ultimoLogin' | 'deslogado'> {
+  extends Pick<Usuario, 'id' | 'nome' | 'email' | 'fotoUrl' | 'ultimoLogin' | 'deslogado'> {
   dispositivosConectados: number;
   acessosCount: number;
 }
@@ -74,6 +75,19 @@ function sanitizeProvider(raw?: string | null): 'icloud' | 'google_drive' | 'clo
 function sanitizeDeviceName(raw?: string | null): string {
   if (typeof raw !== 'string') return '';
   return raw.trim().slice(0, 80);
+}
+
+function sanitizeFotoUrl(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  if (!cleaned || cleaned.length > 512) return '';
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'https:') return '';
+    return parsed.toString().slice(0, 512);
+  } catch {
+    return '';
+  }
 }
 
 export async function getUniqueDevicesAccessCount(): Promise<number> {
@@ -249,6 +263,7 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
   const fallbackNome =
     typeof input.fallbackNome === 'string' ? input.fallbackNome.trim().slice(0, 120) : '';
   const initialNome = explicitNome || fallbackNome;
+  const cleanFotoUrl = sanitizeFotoUrl(input.fotoUrl);
   const cleanDeviceId = sanitizeDeviceId(input.deviceId);
   const cleanFp = sanitizeFingerprint(input.deviceFingerprint);
   const platform = sanitizePlatform(input.platform);
@@ -273,6 +288,7 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
           nome: nextNome,
           ultimoLogin: now,
           deslogado: false,
+          ...(cleanFotoUrl ? { fotoUrl: cleanFotoUrl } : {}),
           ...(cleanDeviceId && !current.deviceId ? { deviceId: cleanDeviceId } : {}),
           ...(cleanFp && !current.deviceFingerprint ? { deviceFingerprint: cleanFp } : {}),
         })
@@ -296,6 +312,7 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
             nome: nextNome,
             ultimoLogin: now,
             deslogado: false,
+            ...(cleanFotoUrl ? { fotoUrl: cleanFotoUrl } : {}),
             ...(cleanDeviceId && !current.deviceId ? { deviceId: cleanDeviceId } : {}),
             ...(cleanFp && !current.deviceFingerprint ? { deviceFingerprint: cleanFp } : {}),
           })
@@ -309,6 +326,7 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
             uid: cleanUid,
             email: normalizedEmail,
             nome: initialNome,
+            fotoUrl: cleanFotoUrl,
             deviceId: cleanDeviceId,
             deviceFingerprint: cleanFp,
             acessosCount: 1,
@@ -321,6 +339,7 @@ export async function upsertUsuarioOnLogin(input: UpsertUsuarioInput): Promise<U
             set: {
               email: normalizedEmail,
               ...(explicitNome ? { nome: explicitNome } : {}),
+              ...(cleanFotoUrl ? { fotoUrl: cleanFotoUrl } : {}),
               ultimoLogin: now,
               deslogado: false,
             },
@@ -470,6 +489,7 @@ export async function listAllUsuarios(): Promise<AdminUsuarioRow[]> {
         id: usuarios.id,
         nome: usuarios.nome,
         email: usuarios.email,
+        fotoUrl: usuarios.fotoUrl,
         ultimoLogin: usuarios.ultimoLogin,
         deslogado: usuarios.deslogado,
         acessosCount: usuarios.acessosCount,

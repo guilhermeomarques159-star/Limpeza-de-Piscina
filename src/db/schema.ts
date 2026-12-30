@@ -17,6 +17,7 @@ export const usuarios = pgTable('usuarios', {
   uid: text('uid').notNull().unique(),
   nome: text('nome').notNull().default(''),
   email: text('email').notNull().unique(),
+  fotoUrl: text('foto_url').notNull().default(''),
   deviceId: text('device_id').notNull().default(''),
   deviceFingerprint: text('device_fingerprint').notNull().default(''),
   acessosCount: integer('acessos_count').notNull().default(1),

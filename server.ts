@@ -158,12 +158,17 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
     const bodyProvider =
       typeof req.body?.provider === 'string' ? req.body.provider.trim().slice(0, 30) : '';
     const tokenNome = typeof req.user?.name === 'string' ? req.user.name.trim().slice(0, 120) : '';
+    const tokenPicture =
+      typeof req.user?.picture === 'string' ? req.user.picture.trim().slice(0, 512) : '';
+    const bodyFotoUrl =
+      typeof req.body?.fotoUrl === 'string' ? req.body.fotoUrl.trim().slice(0, 512) : '';
 
     const usuario = await upsertUsuarioOnLogin({
       uid,
       email,
       nome: bodyNome,
       fallbackNome: tokenNome,
+      fotoUrl: tokenPicture || bodyFotoUrl,
       deviceId: bodyDeviceId,
       deviceFingerprint: bodyDeviceFingerprint,
       deviceName: bodyDeviceName,
@@ -177,6 +182,7 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
         id: usuario.id,
         nome: usuario.nome,
         email: usuario.email,
+        foto_url: usuario.fotoUrl || '',
         ultimo_login: usuario.ultimoLogin instanceof Date
           ? usuario.ultimoLogin.toISOString()
           : String(usuario.ultimoLogin),
@@ -309,6 +315,7 @@ async function resolveAuthenticatedUserId(req: AuthRequest): Promise<number | nu
     uid,
     email,
     fallbackNome: typeof req.user?.name === 'string' ? req.user.name : '',
+    fotoUrl: typeof req.user?.picture === 'string' ? req.user.picture : '',
   });
   adminUsersEvents.emit('changed');
   return created.id;
@@ -608,6 +615,21 @@ app.delete('/api/sync/device/:deviceId', requireAuth, async (req: AuthRequest, r
   }
 });
 
+function mapAdminUsuarioRow(row: Awaited<ReturnType<typeof listAllUsuarios>>[number]) {
+  return {
+    id: row.id,
+    nome: row.nome,
+    email: row.email,
+    foto_url: row.fotoUrl || '',
+    ultimo_login: row.ultimoLogin instanceof Date
+      ? row.ultimoLogin.toISOString()
+      : String(row.ultimoLogin),
+    deslogado: Boolean(row.deslogado),
+    dispositivos_conectados: Number(row.dispositivosConectados ?? 0),
+    acessos_count: Number(row.acessosCount ?? 1),
+  };
+}
+
 app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthRequest, res) => {
   try {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -618,17 +640,7 @@ app.get('/api/admin/usuarios', requireAuth, requireAdmin, async (_req: AuthReque
     res.json({
       ok: true,
       uniqueDevicesCount,
-      usuarios: rows.map((row) => ({
-        id: row.id,
-        nome: row.nome,
-        email: row.email,
-        ultimo_login: row.ultimoLogin instanceof Date
-          ? row.ultimoLogin.toISOString()
-          : String(row.ultimoLogin),
-        deslogado: Boolean(row.deslogado),
-        dispositivos_conectados: Number(row.dispositivosConectados ?? 0),
-        acessos_count: Number(row.acessosCount ?? 1),
-      })),
+      usuarios: rows.map(mapAdminUsuarioRow),
     });
   } catch (error: unknown) {
     console.error('[api/admin/usuarios] failed:', error);
@@ -699,7 +711,7 @@ app.delete('/api/admin/usuarios/:id', requireAuth, requireAdmin, async (req: Aut
     userSessionEvents.emit('deleted', target.uid);
     adminUsersEvents.emit('changed');
 
-    const [usuarios, uniqueDevicesCount] = await Promise.all([
+    const [rows, uniqueDevicesCount] = await Promise.all([
       listAllUsuarios(),
       getUniqueDevicesAccessCount(),
     ]);
@@ -708,7 +720,7 @@ app.delete('/api/admin/usuarios/:id', requireAuth, requireAdmin, async (req: Aut
       ok: true,
       deletedId: target.id,
       email: target.email,
-      usuarios,
+      usuarios: rows.map(mapAdminUsuarioRow),
       uniqueDevicesCount,
     });
   } catch (error: unknown) {

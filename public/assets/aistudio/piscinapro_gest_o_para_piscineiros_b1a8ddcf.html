@@ -3576,7 +3576,7 @@
       }
     }
 
-    function switchTab(tab) {
+    function switchTab(tab, options = {}) {
       if (tab === 'admin' && !appAuthState.isAdmin) {
         tab = 'inicial';
       }
@@ -3584,7 +3584,15 @@
       const isPageTransition = hasInitialTabMounted && previousTab !== tab;
       hasInitialTabMounted = true;
 
-      if (activeTab !== tab && (activeTab === 'opcoes' || tab === 'opcoes')) {
+      const initialOptionsSection = tab === 'opcoes' && options && options.initialOptionsSection
+        ? options.initialOptionsSection
+        : '';
+      if (initialOptionsSection) {
+        resetOptionsSectionsExpanded();
+        if (Object.prototype.hasOwnProperty.call(optionsSectionsExpanded, initialOptionsSection)) {
+          optionsSectionsExpanded[initialOptionsSection] = true;
+        }
+      } else if (activeTab !== tab && (activeTab === 'opcoes' || tab === 'opcoes')) {
         resetOptionsSectionsExpanded();
       }
       if (previousTab !== 'produtos' && tab === 'produtos' && state.currentOrder) {
@@ -3640,12 +3648,14 @@
       if (isPageTransition && HAS_PARENT_SHELL && cloudSyncState.ready) {
         void syncOnPageEntry(tab);
       }
-      const mainEl = document.getElementById('app-content');
-      if (mainEl) {
-        try {
-          mainEl.scrollTo({ top: 0, behavior: 'smooth' });
-        } catch (_) {
-          mainEl.scrollTop = 0;
+      if (!options || !options.skipScrollTop) {
+        const mainEl = document.getElementById('app-content');
+        if (mainEl) {
+          try {
+            mainEl.scrollTo({ top: 0, behavior: 'smooth' });
+          } catch (_) {
+            mainEl.scrollTop = 0;
+          }
         }
       }
     }
@@ -4832,7 +4842,7 @@
                   ${escapeHTML(monthTitle)} · Clientes agrupados por data em ordem cronológica.
                 </p>
               </div>
-              <button type="button" onclick="switchTab('opcoes')" class="text-xs font-bold text-aqua-600 hover:underline flex items-center gap-1 shrink-0">
+              <button type="button" onclick="openOptionsAtSection('reminders')" class="text-xs font-bold text-aqua-600 hover:underline flex items-center gap-1 shrink-0">
                 <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
                 <span>Configurar</span>
               </button>
@@ -7510,9 +7520,16 @@
       const grpPending = group.allItems.filter(i => i.status === 'pending').length;
       const isComplete = grpTotal > 0 && grpDone === grpTotal;
 
-      const sortedClients = [...group.visibleItems].sort((a, b) =>
-        (a.client.name || '').trim().localeCompare((b.client.name || '').trim(), 'pt-BR', { sensitivity: 'base' })
-      );
+      const getRouteStatusSortRank = (status) => {
+        if (status === 'pending') return 0;
+        if (status === 'done') return 2;
+        return 1;
+      };
+      const sortedClients = [...group.visibleItems].sort((a, b) => {
+        const rankDiff = getRouteStatusSortRank(a.status) - getRouteStatusSortRank(b.status);
+        if (rankDiff !== 0) return rankDiff;
+        return (a.client.name || '').trim().localeCompare((b.client.name || '').trim(), 'pt-BR', { sensitivity: 'base' });
+      });
 
       return `
         <section class="bg-white rounded-[24px] border ${isComplete ? 'border-emerald-200' : 'border-slate-200/80'} shadow-card overflow-hidden">
@@ -11424,16 +11441,71 @@
       });
     }
 
+    function scrollOptionsSectionIntoView(sectionKey, behavior = 'smooth') {
+      const mainEl = document.getElementById('app-content');
+      const secEl = document.getElementById(`options-section-${sectionKey}`);
+      if (!mainEl || !secEl) return;
+      const mainRect = mainEl.getBoundingClientRect();
+      const secRect = secEl.getBoundingClientRect();
+      const targetTop = Math.max(0, mainEl.scrollTop + (secRect.top - mainRect.top) - 12);
+      try {
+        mainEl.scrollTo({ top: targetTop, behavior });
+      } catch (_) {
+        mainEl.scrollTop = targetTop;
+      }
+    }
+
+    function openOptionsAtSection(sectionKey) {
+      switchTab('opcoes', {
+        initialOptionsSection: sectionKey,
+        skipScrollTop: true
+      });
+      requestAnimationFrame(() => {
+        scrollOptionsSectionIntoView(sectionKey, 'smooth');
+      });
+    }
+
     function toggleOptionsSection(sectionKey) {
       if (!Object.prototype.hasOwnProperty.call(optionsSectionsExpanded, sectionKey)) return;
-      optionsSectionsExpanded[sectionKey] = !optionsSectionsExpanded[sectionKey];
+      const mainEl = document.getElementById('app-content');
+      const beforeEl = document.getElementById(`options-section-${sectionKey}`);
+      const beforeTop = beforeEl ? beforeEl.getBoundingClientRect().top : null;
+      const willOpen = !optionsSectionsExpanded[sectionKey];
+
+      resetOptionsSectionsExpanded();
+      if (willOpen) {
+        optionsSectionsExpanded[sectionKey] = true;
+      }
       renderCurrentView();
+
+      if (mainEl && beforeTop !== null) {
+        const afterEl = document.getElementById(`options-section-${sectionKey}`);
+        if (afterEl) {
+          const afterTop = afterEl.getBoundingClientRect().top;
+          const deltaY = afterTop - beforeTop;
+          const nextScrollTop = Math.max(0, mainEl.scrollTop + deltaY);
+          try {
+            mainEl.scrollTo({ top: nextScrollTop, behavior: 'instant' });
+          } catch (_) {
+            mainEl.scrollTop = nextScrollTop;
+          }
+          // Ensure an opened section header isn't hidden behind the bottom/top edges
+          if (willOpen) {
+            const mainRect = mainEl.getBoundingClientRect();
+            const updatedRect = afterEl.getBoundingClientRect();
+            if (updatedRect.top < mainRect.top + 8) {
+              const adjusted = Math.max(0, mainEl.scrollTop + (updatedRect.top - mainRect.top) - 12);
+              mainEl.scrollTop = adjusted;
+            }
+          }
+        }
+      }
     }
 
     function renderOptionsCollapsibleCard({ key, icon, iconWrapClass, title, subtitle, bodyHtml }) {
       const isOpen = Boolean(optionsSectionsExpanded[key]);
       return `
-        <section class="options-accordion-card ${isOpen ? 'is-expanded bg-white' : 'is-collapsed bg-[#d7eef5]'} rounded-[26px] border border-[#7dc5dd] shadow-card overflow-hidden transition-colors">
+        <section id="options-section-${key}" class="options-accordion-card ${isOpen ? 'is-expanded bg-white' : 'is-collapsed bg-[#d7eef5]'} rounded-[26px] border border-[#7dc5dd] shadow-card overflow-hidden transition-colors">
           <button type="button" onclick="toggleOptionsSection('${key}')" aria-expanded="${isOpen ? 'true' : 'false'}"
             class="options-accordion-trigger w-full p-5 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.995]">
             <div class="flex items-center gap-3 min-w-0">
@@ -11796,9 +11868,7 @@
             <section class="bg-white rounded-[26px] p-4 sm:p-5 border border-slate-200/70 shadow-card space-y-3.5">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
-                  <div class="w-10 h-10 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center font-display font-extrabold text-sm shrink-0">
-                    ${escapeHTML((appAuthState.user.nome || appAuthState.user.email || 'U').trim().charAt(0).toUpperCase())}
-                  </div>
+                  ${renderAdminUserAvatarMarkup(appAuthState.user, appAuthState.user.nome || 'Usuário', true, 'w-10 h-10', 'font-display font-extrabold text-sm')}
                   <div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-[#0f2530] truncate">${escapeHTML(appAuthState.user.nome || 'Usuário')}</p>
                     <p class="text-xs text-slate-500 truncate">${escapeHTML(appAuthState.user.email || '')}</p>
@@ -14033,6 +14103,42 @@
       }
     }
 
+    function sanitizeSafePhotoUrl(raw) {
+      if (typeof raw !== 'string') return '';
+      const cleaned = raw.trim();
+      if (!cleaned || cleaned.length > 512) return '';
+      try {
+        const parsed = new URL(cleaned);
+        return parsed.protocol === 'https:' ? parsed.toString() : '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function renderAdminUserAvatarMarkup(u, displayName, isSelf, sizeClass, textClass = 'text-xs font-extrabold') {
+      const initialSource = (u && u.nome ? String(u.nome).trim() : '') || (u && u.email ? String(u.email).trim() : '') || 'U';
+      const initial = initialSource.charAt(0).toUpperCase();
+      const ownPhoto = isSelf && appAuthState.user && appAuthState.user.foto_url ? appAuthState.user.foto_url : '';
+      const photoUrl = sanitizeSafePhotoUrl((u && (u.foto_url || u.fotoUrl)) || ownPhoto);
+
+      if (photoUrl) {
+        return `
+          <div class="${sizeClass} rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0 overflow-hidden">
+            <img src="${escapeHTML(photoUrl)}" alt="${escapeHTML(displayName)}" referrerpolicy="no-referrer" loading="lazy"
+              class="w-full h-full object-cover"
+              onerror="this.classList.add('hidden'); if (this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+            <span class="hidden">${escapeHTML(initial)}</span>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="${sizeClass} rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center ${textClass} shrink-0">
+          ${escapeHTML(initial)}
+        </div>
+      `;
+    }
+
     function renderAdminUsuariosListMarkup(rows) {
       if (adminPanelState.loading && !adminPanelState.loadedOnce) {
         return `
@@ -14082,7 +14188,6 @@
             <tbody class="divide-y divide-slate-100">
               ${rows.map(u => {
                 const displayName = (u.nome || '').trim() || 'Não informado';
-                const initial = displayName.charAt(0).toUpperCase();
                 const isSelf = Boolean(currentAdminEmail && u.email && String(u.email).trim().toLowerCase() === currentAdminEmail);
                 const loggedOutIcon = u.deslogado
                   ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500/15 text-rose-500 shrink-0" title="Deslogado" aria-label="Deslogado"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>`
@@ -14098,9 +14203,7 @@
                   <tr class="admin-table-row hover:bg-slate-50/80 transition-colors">
                     <td class="py-3.5 px-4">
                       <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-8 h-8 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center text-xs font-extrabold shrink-0">
-                          ${escapeHTML(initial)}
-                        </div>
+                        ${renderAdminUserAvatarMarkup(u, displayName, isSelf, 'w-8 h-8')}
                         <span class="text-sm font-bold text-[#0f2530] truncate max-w-[220px]">${escapeHTML(displayName)}</span>
                       </div>
                     </td>
@@ -14123,7 +14226,6 @@
         <div class="sm:hidden divide-y divide-slate-100">
           ${rows.map(u => {
             const displayName = (u.nome || '').trim() || 'Não informado';
-            const initial = displayName.charAt(0).toUpperCase();
             const isSelf = Boolean(currentAdminEmail && u.email && String(u.email).trim().toLowerCase() === currentAdminEmail);
             const loggedOutIcon = u.deslogado
               ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500/15 text-rose-500 shrink-0" title="Deslogado" aria-label="Deslogado"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>`
@@ -14139,9 +14241,7 @@
               <div class="admin-table-row p-4 space-y-2">
                 <div class="flex items-start justify-between gap-2.5">
                   <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div class="w-9 h-9 rounded-xl bg-[#084b63] text-[#38bdf8] flex items-center justify-center text-xs font-extrabold shrink-0">
-                      ${escapeHTML(initial)}
-                    </div>
+                    ${renderAdminUserAvatarMarkup(u, displayName, isSelf, 'w-9 h-9')}
                     <div class="min-w-0 flex-1">
                       <p class="text-sm font-bold text-[#0f2530] truncate">${escapeHTML(displayName)}</p>
                       <p class="text-xs text-slate-500 break-all">${escapeHTML(u.email || '—')}</p>
