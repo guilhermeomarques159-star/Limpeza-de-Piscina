@@ -2186,6 +2186,46 @@
     let lastGeneratedOrderModalData = null;
     let lastGeneratedPdfBlobUrl = null;
 
+    function splitClientFullName(fullName) {
+      const clean = String(fullName || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return { firstName: '', lastName: '' };
+      const spaceIdx = clean.indexOf(' ');
+      if (spaceIdx === -1) return { firstName: clean, lastName: '' };
+      return {
+        firstName: clean.slice(0, spaceIdx).trim(),
+        lastName: clean.slice(spaceIdx + 1).trim()
+      };
+    }
+
+    function getClientFirstName(clientOrName) {
+      if (clientOrName && typeof clientOrName === 'object') {
+        const explicitFirst = typeof clientOrName.firstName === 'string' ? clientOrName.firstName.trim() : '';
+        if (explicitFirst) return explicitFirst;
+        return splitClientFullName(clientOrName.name || '').firstName;
+      }
+      return splitClientFullName(clientOrName || '').firstName;
+    }
+
+    function getClientFullName(clientOrName) {
+      if (clientOrName && typeof clientOrName === 'object') {
+        const explicitFirst = typeof clientOrName.firstName === 'string' ? clientOrName.firstName.trim() : '';
+        const explicitLast = typeof clientOrName.lastName === 'string' ? clientOrName.lastName.trim() : '';
+        if (explicitFirst) {
+          return [explicitFirst, explicitLast].filter(Boolean).join(' ');
+        }
+        return String(clientOrName.name || '').replace(/\s+/g, ' ').trim();
+      }
+      return String(clientOrName || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function getClientShortName(clientOrName) {
+      const full = getClientFullName(clientOrName);
+      if (!full) return '';
+      const parts = full.split(/\s+/).filter(Boolean);
+      if (parts.length <= 1) return parts[0] || '';
+      return `${parts[0]} ${parts[parts.length - 1]}`;
+    }
+
     function normalizeClientItem(c) {
       if (!c || typeof c !== 'object') return null;
       const dueDate = String(c.dueDate || '');
@@ -2193,10 +2233,19 @@
       const registeredAt = String(c.registeredAt || initialDueDate || dueDate || '');
       const rawPhone = String(c.whatsapp || '').trim();
       const formattedPhone = rawPhone ? (typeof maskPhone === 'function' ? maskPhone(rawPhone) : rawPhone) : '';
+      const hasExplicitFirst = typeof c.firstName === 'string' && c.firstName.trim().length > 0;
+      const splitFallback = splitClientFullName(c.name || '');
+      const firstName = hasExplicitFirst ? c.firstName.trim() : splitFallback.firstName;
+      const lastName = hasExplicitFirst
+        ? (typeof c.lastName === 'string' ? c.lastName.trim() : '')
+        : splitFallback.lastName;
+      const fullName = [firstName, lastName].filter(Boolean).join(' ') || String(c.name || '').trim();
       const normalized = {
         ...c,
         id: String(c.id || ('cli_' + Date.now())),
-        name: String(c.name || ''),
+        name: fullName,
+        firstName,
+        lastName,
         whatsapp: formattedPhone,
         email: String(c.email || ''),
         monthlyValue: Number(c.monthlyValue || 0),
@@ -3172,12 +3221,42 @@
       return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
     }
 
-    function maskPhone(value) {
-      let digits = String(value || '').replace(/\D/g, '');
-      if (digits.length >= 12 && digits.startsWith('55')) {
+    function extractBrazilianPhoneDigits(value) {
+      const rawStr = String(value || '').trim();
+      const hasPlusPrefix = /^\+/.test(rawStr);
+      let digits = rawStr.replace(/\D/g, '');
+      if (!digits) return '';
+
+      // Strip international exit prefix "00" (e.g. 0055 11 98765-4321)
+      if (digits.length >= 14 && digits.startsWith('00')) {
         digits = digits.slice(2);
       }
-      const v = digits.slice(0, 11);
+
+      if (hasPlusPrefix) {
+        if (digits.startsWith('55') && digits.length >= 12) {
+          digits = digits.slice(2);
+        } else {
+          // Handle explicit +CC prefix with separator (e.g. +351 912 345 678, +1 (555) 123-4567)
+          const sepMatch = rawStr.match(/^\+\s*\d{1,3}[\s\-().]+([\d\s\-().]+)$/);
+          if (sepMatch && sepMatch[1]) {
+            const localDigits = sepMatch[1].replace(/\D/g, '');
+            if (localDigits.length >= 10) {
+              digits = localDigits;
+            }
+          } else if (digits.length >= 12 && digits.length <= 14) {
+            digits = digits.slice(digits.length - 11);
+          }
+        }
+      } else if (digits.length >= 12 && digits.startsWith('55')) {
+        // Brazil country code without "+" (e.g. 5511987654321 or 55 11 3456-7890)
+        digits = digits.slice(2);
+      }
+
+      return digits.slice(0, 11);
+    }
+
+    function maskPhone(value) {
+      const v = extractBrazilianPhoneDigits(value);
       if (v.length === 0) return '';
       if (v.length > 10) {
         return `(${v.slice(0, 2)}) ${v.slice(2, 7)}-${v.slice(7)}`;
@@ -3195,8 +3274,21 @@
       if (!input) return '';
       const raw = String(input.value || '');
       const prevFormatted = input.dataset.prevPhone || '';
-      let digits = raw.replace(/\D/g, '').slice(0, 11);
+      const rawDigits = raw.replace(/\D/g, '');
       const prevDigits = prevFormatted.replace(/\D/g, '').slice(0, 11);
+      const hasCountryMarker = /^\s*(?:\+|00)/.test(raw);
+      const isPasteLike = Boolean(
+        (event && (event.inputType === 'insertFromPaste' || event.inputType === 'insertFromDrop' || event.inputType === 'insertReplacementText')) ||
+        (rawDigits.length - prevDigits.length >= 2)
+      );
+
+      // Protect DDD 55 users from accidentally shifting their number when typing an extra 12th digit
+      let digits;
+      if (!hasCountryMarker && !isPasteLike && prevDigits.length === 11 && rawDigits.length === 12) {
+        digits = prevDigits;
+      } else {
+        digits = extractBrazilianPhoneDigits(raw);
+      }
 
       const isDeleting =
         (event && (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')) ||
@@ -4847,7 +4939,7 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                           <h3 class="font-display font-bold text-base sm:text-lg ${isOverdue ? 'text-red-950' : 'text-[#0f2530]'} truncate">
-                            ${escapeHTML(client.name)}
+                            ${escapeHTML(getClientShortName(client))}
                           </h3>
                           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs sm:text-sm">
                             <span class="font-extrabold ${isOverdue ? 'text-red-700' : 'text-[#0a7396]'}">
@@ -5217,7 +5309,7 @@
                         </div>
                         <div class="min-w-0">
                           <div class="flex items-center gap-2">
-                            <h3 class="font-display font-bold text-[#0f2530] text-base truncate">${escapeHTML(client.name)}</h3>
+                            <h3 class="font-display font-bold text-[#0f2530] text-base truncate">${escapeHTML(getClientShortName(client))}</h3>
                             ${client.whatsappReminders ? `
                               <span title="Lembretes WhatsApp Ativados" class="text-emerald-600 shrink-0">
                                 <i data-lucide="message-circle-check" class="w-4 h-4"></i>
@@ -5402,7 +5494,7 @@
                               </div>
                               <div class="min-w-0">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                  <p class="font-bold text-sm text-[#0f2530] truncate ${hasPhone ? '' : 'opacity-80'}">${escapeHTML(client.name)}</p>
+                                  <p class="font-bold text-sm text-[#0f2530] truncate ${hasPhone ? '' : 'opacity-80'}">${escapeHTML(getClientShortName(client))}</p>
                                   ${stockExtraOnDate > 0 ? `
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#eaf5f8] text-[#084b63]">+ Estoque</span>
                                   ` : ''}
@@ -5478,7 +5570,7 @@
                 ${[...state.reminderLogs].reverse().map(log => `
                   <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
-                      <p class="font-bold text-slate-700 truncate">${escapeHTML(log.clientName)}</p>
+                      <p class="font-bold text-slate-700 truncate">${escapeHTML(getClientShortName(log.clientName))}</p>
                       <p class="text-[11px] text-slate-500">${escapeHTML(log.stage)} • ${formatDateTimeBR(log.sentAt)}</p>
                     </div>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 shrink-0">
@@ -5594,6 +5686,11 @@
       const isEdit = !!client;
       const isRemindersOn = isEdit ? !!client.whatsappReminders : false;
       const defaultDue = client ? client.dueDate : getRelativeDateISO(0);
+      const splitEditName = isEdit
+        ? (typeof client.firstName === 'string' && client.firstName.trim()
+          ? { firstName: client.firstName.trim(), lastName: typeof client.lastName === 'string' ? client.lastName.trim() : '' }
+          : splitClientFullName(client.name || ''))
+        : { firstName: '', lastName: '' };
 
       openModal(`
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50/50">
@@ -5606,10 +5703,17 @@
         </div>
 
         <form onsubmit="saveClientForm(event, '${clientId || ''}')" class="p-5 space-y-4 overflow-y-auto">
-          <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Nome do Cliente <span class="text-red-500">*</span></label>
-            <input type="text" id="cli-name" required value="${isEdit ? escapeHTML(client.name) : ''}" placeholder="Ex: João da Silva"
-              class="w-full px-3.5 py-3 rounded-xl border border-slate-200 focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 outline-none text-sm font-medium" />
+          <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <label for="cli-first-name" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Nome <span class="text-red-500">*</span></label>
+              <input type="text" id="cli-first-name" required value="${isEdit ? escapeHTML(splitEditName.firstName) : ''}" placeholder="João"
+                class="w-full min-w-0 h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 outline-none text-sm font-medium" />
+            </div>
+            <div class="min-w-0">
+              <label for="cli-last-name" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Sobrenome</label>
+              <input type="text" id="cli-last-name" value="${isEdit ? escapeHTML(splitEditName.lastName) : ''}" placeholder="da Silva"
+                class="w-full min-w-0 h-[46px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200 outline-none text-sm font-medium" />
+            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-3">
@@ -5630,7 +5734,7 @@
 
           <div>
             <label for="cli-whatsapp" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">CONTATO DO CLIENTE</label>
-            <input type="tel" inputmode="tel" autocomplete="tel" id="cli-whatsapp" maxlength="15"
+            <input type="tel" inputmode="tel" autocomplete="tel" id="cli-whatsapp"
               value="${isEdit ? escapeHTML(maskPhone(client.whatsapp || '')) : ''}"
               data-prev-phone="${isEdit ? escapeHTML(maskPhone(client.whatsapp || '')) : ''}"
               onfocus="this.dataset.prevPhone = this.value"
@@ -5719,7 +5823,11 @@
         return;
       }
 
-      const name = document.getElementById('cli-name').value.trim();
+      const firstNameEl = document.getElementById('cli-first-name');
+      const lastNameEl = document.getElementById('cli-last-name');
+      const firstName = firstNameEl ? firstNameEl.value.trim() : '';
+      const lastName = lastNameEl ? lastNameEl.value.trim() : '';
+      const name = [firstName, lastName].filter(Boolean).join(' ');
       const monthlyValue = parseMonthlyValue(document.getElementById('cli-value').value);
       const dueDate = document.getElementById('cli-due').value;
       const whatsapp = maskPhone(document.getElementById('cli-whatsapp').value.trim());
@@ -5728,7 +5836,7 @@
       const obsEl = document.getElementById('cli-observations');
       const observations = obsEl ? obsEl.value.trim() : '';
 
-      if (!name || !dueDate) return;
+      if (!firstName || !dueDate) return;
 
       const submitBtn = document.getElementById('btn-save-client-submit');
       const cancelBtn = document.getElementById('btn-cancel-client-submit');
@@ -5749,6 +5857,8 @@
           targetClient = {
             ...state.clients[idx],
             name,
+            firstName,
+            lastName,
             monthlyValue,
             dueDate,
             initialDueDate: state.clients[idx].initialDueDate || state.clients[idx].dueDate || dueDate,
@@ -5765,6 +5875,8 @@
         targetClient = {
           id: 'cli_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           name,
+          firstName,
+          lastName,
           monthlyValue,
           dueDate,
           initialDueDate: dueDate,
@@ -6180,7 +6292,7 @@
               ${escapeHTML(client.name.charAt(0).toUpperCase())}
             </div>
             <div class="min-w-0">
-              <h3 class="font-display font-bold text-base sm:text-lg text-slate-800 truncate">${escapeHTML(client.name)}</h3>
+              <h3 class="font-display font-bold text-base sm:text-lg text-slate-800 truncate">${escapeHTML(getClientShortName(client))}</h3>
               <span class="text-xs font-bold ${isOverdue ? 'text-red-600' : isNearDue ? 'text-amber-700' : isUpcoming ? 'text-sky-700' : isNormal ? 'text-slate-600' : 'text-emerald-600'}">
                 ${isOverdue ? `Pagamento atrasado (${diff} ${diff === 1 ? 'dia' : 'dias'})` : isNearDue ? 'Vence hoje' : isUpcoming ? formatUpcomingDaysLabel(Math.abs(diff)) : isNormal ? 'Normal' : 'Pagamento em dia'}
               </span>
@@ -6388,7 +6500,7 @@
         <form onsubmit="confirmReceivePayment(event, '${client.id}')" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
           <div class="px-4 py-4 sm:py-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-center space-y-1">
             <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</p>
-            <p class="font-display font-extrabold text-lg sm:text-xl text-slate-800 leading-tight break-words max-w-full">${escapeHTML(client.name)}</p>
+            <p class="font-display font-extrabold text-lg sm:text-xl text-slate-800 leading-tight break-words max-w-full">${escapeHTML(getClientShortName(client))}</p>
             <p class="font-display text-xl sm:text-2xl font-extrabold text-emerald-700 pt-0.5">${formatCurrency(totalReceivingAmount)}</p>
             ${pendingStockTotal > 0 ? `
               <p class="text-[11px] font-semibold text-slate-500">Mensalidade ${formatCurrency(client.monthlyValue)} + Estoque ${formatCurrency(pendingStockTotal)}</p>
@@ -6519,7 +6631,7 @@
           <div>
             <h3 class="font-display font-bold text-lg text-slate-800">Excluir Cliente?</h3>
             <p class="text-sm text-slate-500 mt-1">
-              Tem certeza que deseja excluir <strong>${escapeHTML(client.name)}</strong>? Todo o histórico de pagamentos será removido.
+              Tem certeza que deseja excluir <strong>${escapeHTML(getClientShortName(client))}</strong>? Todo o histórico de pagamentos será removido.
             </p>
           </div>
           <div class="flex items-center gap-3 pt-2">
@@ -6690,7 +6802,7 @@
               </div>
               <div>
                 <h3 class="font-display font-bold text-lg text-slate-900 leading-tight">Enviar pelo WhatsApp</h3>
-                <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(client.name)} · ${escapeHTML(client.whatsapp)}</p>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(getClientShortName(client))} · ${escapeHTML(client.whatsapp)}</p>
               </div>
             </div>
             <button onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
@@ -6943,7 +7055,7 @@
                 return `
                   <div class="p-3 rounded-2xl border border-slate-200 bg-white flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                      <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(c.name)}</p>
+                      <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(getClientShortName(c))}</p>
                       <p class="text-[11px] text-slate-500 truncate">${escapeHTML(c.whatsapp || '')} · ${formatCurrency(queueAmt)}</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${wasSent ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
@@ -7004,7 +7116,7 @@
           <div class="rounded-2xl border ${manualQueueState.openedCurrent ? 'border-emerald-200 bg-emerald-50/70' : 'border-slate-200 bg-slate-50/70'} p-4 space-y-3 shrink-0">
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-base font-extrabold text-[#0f2530] truncate">${escapeHTML(client.name)}</p>
+                <p class="text-base font-extrabold text-[#0f2530] truncate">${escapeHTML(getClientShortName(client))}</p>
                 <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(client.whatsapp || '')} · ${formatCurrency(queueAmount)}</p>
               </div>
               <span class="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${manualQueueState.openedCurrent ? 'bg-emerald-100 text-emerald-700' : isClientDateOverdue(client, queueDate) ? 'bg-red-100 text-red-700' : 'bg-sky-100 text-sky-800'}">
@@ -7420,7 +7532,7 @@
                       class="w-4 h-4 rounded accent-emerald-600 shrink-0"
                     />
                     <div class="min-w-0">
-                      <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(client.name)}</p>
+                      <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(getClientShortName(client))}</p>
                       <p class="text-[11px] text-slate-500 truncate">
                         ${formatCurrency(batchAmount)} · ${hasPhone ? escapeHTML(client.whatsapp) : 'Sem WhatsApp'}
                       </p>
@@ -7528,7 +7640,7 @@
             ${pendingQueue.map(({ client, stage, sentCount }) => `
               <div class="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 bg-white">
                 <div class="min-w-0">
-                  <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(client.name)}</p>
+                  <p class="text-sm font-bold text-slate-800 truncate">${escapeHTML(getClientShortName(client))}</p>
                   <p class="text-[11px] text-slate-500 truncate">${formatDateBR(client.dueDate)} · ${formatCurrency(getClientReminderValueForDate(client))}</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -8038,7 +8150,7 @@
           <div class="flex items-start justify-between gap-2.5">
             <div class="min-w-0 flex-1">
               <p class="font-display font-bold text-sm sm:text-[15px] ${isDone ? 'line-through text-slate-400' : 'text-[#0f2530]'} break-words">
-                ${escapeHTML(client.name)}
+                ${escapeHTML(getClientShortName(client))}
               </p>
               ${detailText ? `
                 <p class="text-[11px] text-slate-500 mt-0.5 leading-snug line-clamp-2">${escapeHTML(detailText)}</p>
@@ -8208,7 +8320,7 @@
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <h3 class="font-display font-extrabold text-base text-[#0f2530]">Bairro no Roteiro</h3>
-              <p class="text-xs text-slate-500 truncate">${escapeHTML(client.name)}</p>
+              <p class="text-xs text-slate-500 truncate">${escapeHTML(getClientShortName(client))}</p>
             </div>
             <button type="button" onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition" aria-label="Fechar">
               <i data-lucide="x" class="w-5 h-5"></i>
@@ -8320,7 +8432,7 @@
                   <input type="checkbox" class="route-selector-cb w-4.5 h-4.5 accent-aqua-600 rounded cursor-pointer shrink-0"
                     value="${escapeHTML(c.id)}" ${checked ? 'checked' : ''} />
                   <div class="min-w-0 flex-1">
-                    <p class="text-xs sm:text-sm font-bold text-[#0f2530] truncate">${escapeHTML(c.name)}</p>
+                    <p class="text-xs sm:text-sm font-bold text-[#0f2530] truncate">${escapeHTML(getClientShortName(c))}</p>
                     <p class="text-[11px] text-slate-500 truncate">${escapeHTML(info.label || 'Sem bairro informado')}</p>
                   </div>
                 </label>
@@ -8573,7 +8685,7 @@
                 <h3 class="font-display font-bold text-base text-[#0f2530]">Resumo do Pedido</h3>
               </div>
               <span id="order-summary-client-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-[#eaf5f8] text-[#0a7396] truncate max-w-[55%]">
-                Cliente: ${escapeHTML(clientName)}
+                Cliente: ${escapeHTML(getClientShortName(clientName))}
               </span>
             </div>
 
@@ -8719,7 +8831,7 @@
                 <h3 class="font-display font-bold text-base text-[#0f2530]">Resumo do Pedido</h3>
               </div>
               <span id="order-summary-client-badge" class="px-3 py-1 rounded-full text-xs font-bold ${clientName ? 'bg-[#eaf5f8] text-[#0a7396]' : 'bg-amber-50 text-amber-700 border border-amber-200'} truncate max-w-full sm:max-w-[55%]">
-                ${clientName ? `Cliente: ${escapeHTML(clientName)}` : 'Cliente não informado'}
+                ${clientName ? `Cliente: ${escapeHTML(getClientShortName(clientName))}` : 'Cliente não informado'}
               </span>
             </div>
 
@@ -8843,7 +8955,7 @@
                 <select id="order-client-select" onchange="selectOrderClient(this.value)" class="w-full min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
                   <option value="">Escolha um cliente</option>
                   ${sortedClients.map(c => `
-                    <option value="${escapeHTML(String(c.id))}" ${String(order.clientId) === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
+                    <option value="${escapeHTML(String(c.id))}" ${String(order.clientId) === String(c.id) ? 'selected' : ''}>${escapeHTML(getClientShortName(c))}</option>
                   `).join('')}
                 </select>
               </div>
@@ -8886,9 +8998,19 @@
       const order = state.currentOrder;
       if (order.clientId) {
         const c = state.clients.find(item => String(item.id) === String(order.clientId));
-        if (c && c.name) return c.name.trim();
+        if (c) return getClientFullName(c);
       }
       return (order.customClientName || '').trim();
+    }
+
+    function getCurrentOrderClientFirstName() {
+      const order = state.currentOrder;
+      if (order.clientId) {
+        const c = state.clients.find(item => String(item.id) === String(order.clientId));
+        if (c) return getClientFirstName(c) || getClientFullName(c);
+      }
+      const raw = (order.customClientName || '').trim();
+      return getClientFirstName(raw) || raw;
     }
 
     function selectOrderClient(clientId) {
@@ -8924,7 +9046,7 @@
         const badge = document.getElementById('order-summary-client-badge');
         if (badge) {
           if (resolved) {
-            badge.textContent = `Cliente: ${resolved}`;
+            badge.textContent = `Cliente: ${getClientShortName(resolved)}`;
             badge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-[#eaf5f8] text-[#0a7396] truncate max-w-full sm:max-w-[55%]';
           } else {
             badge.textContent = 'Cliente não informado';
@@ -9734,10 +9856,7 @@
 
     function buildOrderShareCaption(clientName, items, now = new Date()) {
       const greeting = getOrderCaptionGreeting(now);
-      const cleanClientName = String(clientName || '')
-        .normalize('NFC')
-        .replace(/\s+/g, ' ')
-        .trim() || 'Cliente';
+      const cleanClientName = getClientFirstName(String(clientName || '').normalize('NFC')) || 'Cliente';
       const list = Array.isArray(items) ? items : [];
       const totalUnits = list.reduce((sum, item) => sum + (Number(item && item.qty) || 0), 0);
       const productPhrase = (list.length === 1 && totalUnits <= 1) ? 'esse produto' : 'esses produtos';
@@ -9967,7 +10086,7 @@
         }
       });
       lastGeneratedOrderSummary = summary.trim();
-      lastGeneratedOrderCaption = buildOrderShareCaption(normalizedClientName, items, new Date());
+      lastGeneratedOrderCaption = buildOrderShareCaption(getCurrentOrderClientFirstName() || normalizedClientName, items, new Date());
 
       // Clear current order cart so the red notification dot disappears upon PDF completion
       state.currentOrder.quantities = {};
@@ -10255,7 +10374,10 @@
 
       const greeting = getOrderCaptionGreeting(new Date());
       const captionCompanyName = normalizedCompanyName.replace(/\s+/g, ' ').trim();
-      const captionClientName = normalizedClientName.replace(/\s+/g, ' ').trim();
+      const captionClientName = (getCurrentOrderClientFirstName() || getClientFirstName(normalizedClientName) || normalizedClientName)
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
       const baseStockCaption = `${greeting} ${captionClientName}, segue a lista dos produtos ${captionCompanyName}, Obrigado!`;
       lastGeneratedOrderCaption = stockPaymentTextBlock
         ? `${baseStockCaption}\n\n${stockPaymentTextBlock}`
@@ -11064,9 +11186,19 @@
       const b = ensureBudgetState();
       if (b.clientId) {
         const found = state.clients.find(c => c.id === b.clientId);
-        if (found && found.name) return found.name.trim();
+        if (found) return getClientFullName(found);
       }
       return (b.customClientName || '').trim();
+    }
+
+    function getCurrentBudgetClientFirstName() {
+      const b = ensureBudgetState();
+      if (b.clientId) {
+        const found = state.clients.find(c => c.id === b.clientId);
+        if (found) return getClientFirstName(found) || getClientFullName(found);
+      }
+      const raw = (b.customClientName || '').trim();
+      return getClientFirstName(raw) || raw;
     }
 
     function getValidBudgetItems() {
@@ -11177,7 +11309,7 @@
 
       const badge = document.getElementById('budget-summary-client-badge');
       if (badge) {
-        badge.textContent = clientName ? `Cliente: ${clientName}` : 'Cliente não informado';
+        badge.textContent = clientName ? `Cliente: ${getClientShortName(clientName)}` : 'Cliente não informado';
         badge.className = `px-3 py-1 rounded-full text-xs font-bold ${clientName ? 'bg-[#eaf5f8] text-[#0a7396]' : 'bg-amber-50 text-amber-700 border border-amber-200'} truncate max-w-[55%]`;
       }
 
@@ -11492,7 +11624,7 @@
                 <select id="budget-client-select" onchange="selectBudgetClient(this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:ring-2 focus:ring-[#0a7396] outline-none">
                   <option value="">Escolha um cliente</option>
                   ${sortedClients.map(c => `
-                    <option value="${escapeHTML(String(c.id))}" ${String(b.clientId || '') === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>
+                    <option value="${escapeHTML(String(c.id))}" ${String(b.clientId || '') === String(c.id) ? 'selected' : ''}>${escapeHTML(getClientShortName(c))}</option>
                   `).join('')}
                 </select>
               </div>
@@ -11505,7 +11637,7 @@
 
             <div>
               <label for="budget-client-phone" class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Telefone / WhatsApp do Cliente (Opcional)</label>
-              <input type="tel" id="budget-client-phone" inputmode="tel" autocomplete="tel" maxlength="15"
+              <input type="tel" id="budget-client-phone" inputmode="tel" autocomplete="tel"
                 value="${escapeHTML(maskPhone(b.clientPhone || ''))}"
                 data-prev-phone="${escapeHTML(maskPhone(b.clientPhone || ''))}"
                 onfocus="this.dataset.prevPhone = this.value"
@@ -11665,7 +11797,7 @@
                   <h3 class="font-display font-bold text-base text-[#0f2530]">Resumo do Orçamento</h3>
                 </div>
                 <span id="budget-summary-client-badge" class="px-3 py-1 rounded-full text-xs font-bold ${clientName ? 'bg-[#eaf5f8] text-[#0a7396]' : 'bg-amber-50 text-amber-700 border border-amber-200'} truncate max-w-full sm:max-w-[60%]">
-                  ${clientName ? `Cliente: ${escapeHTML(clientName)}` : 'Cliente não informado'}
+                  ${clientName ? `Cliente: ${escapeHTML(getClientShortName(clientName))}` : 'Cliente não informado'}
                 </span>
               </div>
 
@@ -12046,10 +12178,14 @@
 
       const budgetPaymentTextBlock = formatCompanyPaymentTextBlock();
       const budgetGreeting = getOrderCaptionGreeting(new Date());
+      const budgetCaptionClientName = (getCurrentBudgetClientFirstName() || getClientFirstName(normalizedClientName) || normalizedClientName)
+        .normalize('NFC')
+        .replace(/\s+/g, ' ')
+        .trim();
       lastGeneratedPdfDoc = doc;
       lastGeneratedPdfKind = 'budget';
       lastGeneratedOrderCaption = budgetPaymentTextBlock
-        ? `${budgetGreeting} ${normalizedClientName}, segue o orçamento de ${normalizedCompanyName}, Obrigado!\n\n${budgetPaymentTextBlock}`
+        ? `${budgetGreeting} ${budgetCaptionClientName}, segue o orçamento de ${normalizedCompanyName}, Obrigado!\n\n${budgetPaymentTextBlock}`
         : '';
 
       // Build plain-text fallback summary for WhatsApp/Email
@@ -12440,7 +12576,7 @@
 
                   <div>
                     <label for="opt-comp-phone" class="block text-xs font-bold text-slate-500 uppercase mb-1">Telefone de Contato / WhatsApp</label>
-                    <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone" maxlength="15"
+                    <input type="tel" inputmode="tel" autocomplete="tel" id="opt-comp-phone"
                       value="${escapeHTML(maskPhone(comp.phone || ''))}"
                       data-prev-phone="${escapeHTML(maskPhone(comp.phone || ''))}"
                       ${companyEditMode ? '' : 'disabled'}
@@ -13929,7 +14065,7 @@
 
           <div>
             <label class="block text-xs font-bold text-slate-700 uppercase mb-1.5">Telefone / WhatsApp <span class="text-red-500">*</span></label>
-            <input type="tel" id="welcome-comp-phone" inputmode="tel" autocomplete="tel" maxlength="15" required
+            <input type="tel" id="welcome-comp-phone" inputmode="tel" autocomplete="tel" required
               onfocus="this.dataset.prevPhone = this.value"
               oninput="handlePhoneInput(this, event)" placeholder="(00) 00000-0000"
               class="w-full px-3.5 py-3 rounded-xl border border-slate-200 focus:border-[#0a7396] focus:ring-2 focus:ring-sky-200 outline-none text-sm font-semibold text-[#0f2530]" />

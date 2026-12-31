@@ -30,6 +30,8 @@ export interface CloudSyncClientRecord {
   id: string;
   dbId?: number;
   name: string;
+  firstName?: string;
+  lastName?: string;
   whatsapp: string;
   email: string;
   monthlyValue: number;
@@ -368,6 +370,8 @@ export function normalizeSnapshot(
         id: String(c.id || `cli_${Date.now()}`),
         ...(typeof c.dbId === 'number' ? { dbId: c.dbId } : {}),
         name: String(c.name || ''),
+        ...(typeof c.firstName === 'string' && c.firstName.trim() ? { firstName: c.firstName.trim() } : {}),
+        ...(typeof c.lastName === 'string' ? { lastName: c.lastName.trim() } : {}),
         whatsapp: String(c.whatsapp || ''),
         email: String(c.email || ''),
         monthlyValue: Number(c.monthlyValue || 0),
