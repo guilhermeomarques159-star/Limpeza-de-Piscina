@@ -9813,9 +9813,9 @@
       lastGeneratedOrderSummary = summary.trim();
 
       const greeting = getOrderCaptionGreeting(new Date());
-      lastGeneratedOrderCaption = paymentDateBR
-        ? `${greeting} ${normalizedClientName}, segue o pedido dos produtos no valor de ${formatCurrency(totalReceiving)}, com pagamento para ${paymentDateBR}. Obrigado!`
-        : `${greeting} ${normalizedClientName}, segue o pedido dos produtos no valor de ${formatCurrency(totalReceiving)}. Obrigado!`;
+      const captionCompanyName = normalizedCompanyName.replace(/\s+/g, ' ').trim();
+      const captionClientName = normalizedClientName.replace(/\s+/g, ' ').trim();
+      lastGeneratedOrderCaption = `${greeting} ${captionClientName}, segue a lista dos produtos ${captionCompanyName}, Obrigado!`;
 
       const stockModalData = {
         clientName: normalizedClientName,
