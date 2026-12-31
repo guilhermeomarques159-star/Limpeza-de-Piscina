@@ -3287,15 +3287,13 @@
       const cleanPix = sanitizePixKey(pixKey || '').trim();
       if (!cleanPix) return '';
       const cleanOwner = String(ownerName || '').trim();
-      return cleanOwner ? `Chave Pix:\n${cleanPix}\n${cleanOwner}` : `Chave Pix:\n${cleanPix}`;
+      return cleanOwner ? `Chave Pix: ${cleanPix}\n${cleanOwner}` : `Chave Pix: ${cleanPix}`;
     }
 
     function formatCompanyPaymentTextBlock() {
-      const { cnpj, pixKey, ownerName } = getCompanyPaymentDetails();
-      const lines = [];
-      if (cnpj) lines.push(`CNPJ: ${cnpj}`);
-      if (pixKey) lines.push(formatCompanyPixBlock(pixKey, ownerName));
-      return lines.join('\n');
+      const { pixKey, ownerName } = getCompanyPaymentDetails();
+      if (!pixKey) return '';
+      return formatCompanyPixBlock(pixKey, ownerName);
     }
 
     async function copyCompanyPaymentValue(value, label) {
@@ -3310,42 +3308,14 @@
     }
 
     function buildCompanyPaymentCopyCardHTML(cnpj, pixKey, ownerName = '') {
-      if (!cnpj && !pixKey) return '';
-      const safeCnpj = String(cnpj || '').trim();
       const safePix = String(pixKey || '').trim();
-      const safeOwner = safePix ? String(ownerName || '').trim() : '';
+      if (!safePix) return '';
+      const safeOwner = String(ownerName || '').trim();
       return `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
-          <p class="font-extrabold text-aqua-800 uppercase text-[10px]">Dados para Pagamento</p>
-          ${safeCnpj ? `
-            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-lg px-2.5 py-2">
-              <div class="min-w-0">
-                <span class="block text-[10px] font-bold text-slate-400 uppercase leading-none">CNPJ</span>
-                <span class="block text-xs font-bold text-slate-800 select-all break-all mt-0.5">${escapeHTML(safeCnpj)}</span>
-              </div>
-              <button type="button" data-copy-val="${escapeHTML(safeCnpj)}" data-copy-label="CNPJ"
-                onclick="copyCompanyPaymentValue(this.dataset.copyVal, this.dataset.copyLabel)"
-                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eaf5f8] hover:bg-[#d7eef5] text-[#084b63] border border-sky-200/80 font-bold text-[11px] active:scale-95 transition">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                <span>Copiar</span>
-              </button>
-            </div>
-          ` : ''}
-          ${safePix ? `
-            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-lg px-2.5 py-2">
-              <div class="min-w-0">
-                <span class="block text-[10px] font-bold text-slate-400 uppercase leading-none">Chave Pix</span>
-                <span class="block text-xs font-bold text-slate-800 select-all break-all mt-0.5">${escapeHTML(safePix)}</span>
-                ${safeOwner ? `<span class="block text-[11px] font-medium text-slate-500 mt-0.5 truncate">${escapeHTML(safeOwner)}</span>` : ''}
-              </div>
-              <button type="button" data-copy-val="${escapeHTML(safePix)}" data-copy-label="Chave Pix"
-                onclick="copyCompanyPaymentValue(this.dataset.copyVal, this.dataset.copyLabel)"
-                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eaf5f8] hover:bg-[#d7eef5] text-[#084b63] border border-sky-200/80 font-bold text-[11px] active:scale-95 transition">
-                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                <span>Copiar</span>
-              </button>
-            </div>
-          ` : ''}
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <p class="font-extrabold text-aqua-800 uppercase text-[10px] leading-none">Chave Pix</p>
+          <p class="text-xs font-bold text-slate-800 select-all break-all mt-1.5 leading-snug">${escapeHTML(safePix)}</p>
+          ${safeOwner ? `<p class="text-[11px] font-medium text-slate-500 mt-0.5 truncate">${escapeHTML(safeOwner)}</p>` : ''}
         </div>
       `;
     }
@@ -3494,8 +3464,9 @@
       const dateBR = formatDateBR(effectiveDate);
       const monthName = getMonthNameFromISODate(effectiveDate);
       const companyName = state.company.name || 'Nossa Empresa';
-      const { cnpj, pixKey, ownerName } = getCompanyPaymentDetails();
+      const { pixKey, ownerName } = getCompanyPaymentDetails();
       const hasPixToken = /\[\s*chave\s+pix\s*\]/i.test(tpl);
+      const pixTokenReplacement = pixKey ? (ownerName ? `${pixKey}\n${ownerName}` : pixKey) : '';
       let message = formatReminderTemplateForDisplay(tpl)
         .replace(/\[\s*nome\s+do\s+cliente\s*\]/gi, client.name)
         .replace(/\[\s*m[eê]s\s*\]/gi, monthName)
@@ -3504,7 +3475,7 @@
         .replace(/\[\s*data\s*\]/gi, dateBR)
         .replace(/\[\s*seu\s+nome\s*\/\s*nome\s+da\s+empresa\s*\]/gi, companyName)
         .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, companyName)
-        .replace(/\[\s*chave\s+pix\s*\]/gi, pixKey || '');
+        .replace(/\[\s*chave\s+pix\s*\]/gi, pixTokenReplacement);
 
       message = message.replace(/\n{3,}/g, '\n\n').trim();
 
@@ -3518,10 +3489,6 @@
         } else {
           message = `${message}\n\n${pixBlock}`;
         }
-      }
-
-      if (cnpj && !message.includes(cnpj)) {
-        message = `${message}\n\nCNPJ: ${cnpj}`;
       }
 
       return message;
@@ -10101,16 +10068,11 @@
       doc.text(formatCurrency(totalReceiving), pageWidth - 18, currentY + 9, { align: 'right' });
 
       const stockPayDetails = getCompanyPaymentDetails();
-      if (stockPayDetails.hasAny) {
+      if (stockPayDetails.pixKey) {
         currentY += 20;
-        const payLines = [];
-        if (stockPayDetails.cnpj) {
-          payLines.push({ label: 'CNPJ:', value: stockPayDetails.cnpj.normalize('NFC') });
-        }
-        if (stockPayDetails.pixKey) {
-          payLines.push({ label: 'Chave Pix:', value: stockPayDetails.pixKey.normalize('NFC') });
-        }
-        const payDetailBoxH = 10 + payLines.length * 10.5;
+        const pixKeyNorm = stockPayDetails.pixKey.normalize('NFC');
+        const pixOwnerNorm = (stockPayDetails.ownerName || '').normalize('NFC');
+        const payDetailBoxH = pixOwnerNorm ? 21 : 16;
         if (currentY + payDetailBoxH > pageHeight - 22) {
           doc.addPage();
           currentY = 18;
@@ -10119,21 +10081,19 @@
         doc.setDrawColor(203, 213, 225);
         doc.roundedRect(14, currentY, pageWidth - 28, payDetailBoxH, 2.5, 2.5, 'FD');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.8);
+        doc.setFontSize(8.2);
         doc.setTextColor(7, 89, 133);
-        doc.text('DADOS PARA PAGAMENTO', 19, currentY + 6);
-        let pY = currentY + 11.5;
-        payLines.forEach(entry => {
+        doc.text('CHAVE PIX', 19, currentY + 5.6);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.8);
+        doc.setTextColor(15, 23, 42);
+        doc.text(pixKeyNorm, 19, currentY + 11);
+        if (pixOwnerNorm) {
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8.2);
+          doc.setFontSize(8.6);
           doc.setTextColor(100, 116, 139);
-          doc.text(entry.label, 19, pY);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9.8);
-          doc.setTextColor(15, 23, 42);
-          doc.text(entry.value, 19, pY + 4.4);
-          pY += 10.5;
-        });
+          doc.text(pixOwnerNorm, 19, currentY + 16);
+        }
       }
 
       // Footer note
@@ -11760,15 +11720,10 @@
         summaryRows.push({ label: 'Desconto:', value: `- ${formatCurrency(discount)}`, color: [4, 120, 87], bold: true });
       }
       const budgetPayDetails = getCompanyPaymentDetails();
-      const budgetPayEntries = [];
-      if (budgetPayDetails.cnpj) {
-        budgetPayEntries.push({ label: 'CNPJ:', value: budgetPayDetails.cnpj.normalize('NFC') });
-      }
-      if (budgetPayDetails.pixKey) {
-        budgetPayEntries.push({ label: 'Chave Pix:', value: budgetPayDetails.pixKey.normalize('NFC') });
-      }
+      const budgetPixKeyNorm = budgetPayDetails.pixKey ? budgetPayDetails.pixKey.normalize('NFC') : '';
+      const budgetPixOwnerNorm = budgetPixKeyNorm && budgetPayDetails.ownerName ? budgetPayDetails.ownerName.normalize('NFC') : '';
       const payLinesEst = doc.splitTextToSize(paymentMethodsText, pageWidth - 38);
-      const extraPayDetailsH = budgetPayEntries.length > 0 ? (3 + budgetPayEntries.length * 9.8) : 0;
+      const extraPayDetailsH = budgetPixKeyNorm ? (budgetPixOwnerNorm ? 16.5 : 11.8) : 0;
       const payBoxHeight = 10.5 + payLinesEst.length * 4.5 + extraPayDetailsH;
       const totalsBoxHeight = summaryRows.length > 0 ? 14 + summaryRows.length * 5.6 : 14;
       const bottomBlocksHeight = 5 + payBoxHeight + 5 + totalsBoxHeight;
@@ -11914,22 +11869,25 @@
         doc.setFontSize(9.2);
         doc.setTextColor(30, 41, 59);
         doc.text(payLinesEst, 19, currentY + 11.2);
-        if (budgetPayEntries.length > 0) {
+        if (budgetPixKeyNorm) {
           let bpY = currentY + 11.2 + payLinesEst.length * 4.5 + 1;
           doc.setDrawColor(226, 232, 240);
           doc.line(19, bpY - 2.4, pageWidth - 19, bpY - 2.4);
           bpY += 1.6;
-          budgetPayEntries.forEach(entry => {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(100, 116, 139);
+          doc.text('Chave Pix', 19, bpY);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.5);
+          doc.setTextColor(15, 23, 42);
+          doc.text(budgetPixKeyNorm, 19, bpY + 4.3);
+          if (budgetPixOwnerNorm) {
             doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8);
+            doc.setFontSize(8.4);
             doc.setTextColor(100, 116, 139);
-            doc.text(entry.label, 19, bpY);
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(9.5);
-            doc.setTextColor(15, 23, 42);
-            doc.text(entry.value, 19, bpY + 4.1);
-            bpY += 9.8;
-          });
+            doc.text(budgetPixOwnerNorm, 19, bpY + 8.7);
+          }
         }
         currentY += payBoxHeight + 5;
       }
