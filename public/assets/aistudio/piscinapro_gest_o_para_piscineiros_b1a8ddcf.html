@@ -2068,6 +2068,8 @@
         company: {
           name: '',
           phone: '',
+          cnpj: '',
+          pixKey: '',
           logo: null, // Base64 image string
           updatedAt: ''
         },
@@ -2279,6 +2281,14 @@
       const parsedCompany = { ...def.company, ...(safeParsed.company || {}) };
       if (parsedCompany.phone && typeof maskPhone === 'function') {
         parsedCompany.phone = maskPhone(parsedCompany.phone);
+      }
+      if (parsedCompany.cnpj && typeof maskCnpj === 'function') {
+        parsedCompany.cnpj = maskCnpj(parsedCompany.cnpj);
+      }
+      if (parsedCompany.pixKey && typeof sanitizePixKey === 'function') {
+        parsedCompany.pixKey = sanitizePixKey(parsedCompany.pixKey);
+      } else {
+        parsedCompany.pixKey = String(parsedCompany.pixKey || '').trim();
       }
       const parsedBudget = (safeParsed.currentBudget && typeof safeParsed.currentBudget === 'object')
         ? { ...def.currentBudget, ...safeParsed.currentBudget }
@@ -2527,6 +2537,8 @@
         company: {
           name: (state.company && state.company.name) || '',
           phone: (state.company && state.company.phone) || '',
+          cnpj: (state.company && state.company.cnpj) || '',
+          pixKey: (state.company && state.company.pixKey) || '',
           logo: (state.company && state.company.logo) || null,
           updatedAt: (state.company && state.company.updatedAt) || ''
         },
@@ -3145,6 +3157,123 @@
       return formatted;
     }
 
+    function maskCnpj(value) {
+      const v = String(value || '').replace(/\D/g, '').slice(0, 14);
+      if (v.length === 0) return '';
+      if (v.length > 12) {
+        return `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5, 8)}/${v.slice(8, 12)}-${v.slice(12)}`;
+      }
+      if (v.length > 8) {
+        return `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5, 8)}/${v.slice(8)}`;
+      }
+      if (v.length > 5) {
+        return `${v.slice(0, 2)}.${v.slice(2, 5)}.${v.slice(5)}`;
+      }
+      if (v.length > 2) {
+        return `${v.slice(0, 2)}.${v.slice(2)}`;
+      }
+      return v;
+    }
+
+    function handleCnpjInput(input, event) {
+      if (!input) return '';
+      const raw = String(input.value || '');
+      const prevFormatted = input.dataset.prevCnpj || '';
+      let digits = raw.replace(/\D/g, '').slice(0, 14);
+      const prevDigits = prevFormatted.replace(/\D/g, '').slice(0, 14);
+
+      const isDeleting =
+        (event && (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')) ||
+        raw.length < prevFormatted.length;
+
+      // Remove trailing digit when backspacing over punctuation (".", "/", "-")
+      if (isDeleting && digits.length > 0 && digits === prevDigits) {
+        digits = digits.slice(0, -1);
+      }
+
+      const formatted = digits.length === 0 ? '' : maskCnpj(digits);
+      input.value = formatted;
+      input.dataset.prevCnpj = formatted;
+      return formatted;
+    }
+
+    function sanitizePixKey(value) {
+      return String(value || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9@._\-+()/]/g, '')
+        .slice(0, 100);
+    }
+
+    function getCompanyPaymentDetails() {
+      const comp = (state && state.company) || {};
+      const cnpj = maskCnpj(comp.cnpj || '');
+      const pixKey = sanitizePixKey(comp.pixKey || '').trim();
+      return {
+        cnpj,
+        pixKey,
+        hasAny: Boolean(cnpj || pixKey)
+      };
+    }
+
+    function formatCompanyPaymentTextBlock() {
+      const { cnpj, pixKey } = getCompanyPaymentDetails();
+      const lines = [];
+      if (cnpj) lines.push(`CNPJ: ${cnpj}`);
+      if (pixKey) lines.push(`Chave Pix:\n${pixKey}`);
+      return lines.join('\n');
+    }
+
+    async function copyCompanyPaymentValue(value, label) {
+      const clean = String(value || '').trim();
+      if (!clean) return;
+      const ok = await copyTextToClipboard(clean);
+      if (ok) {
+        showToast(label === 'Chave Pix' ? 'Chave Pix copiada!' : `${label} copiado!`);
+      } else {
+        showToast('Não foi possível copiar.', 'error');
+      }
+    }
+
+    function buildCompanyPaymentCopyCardHTML(cnpj, pixKey) {
+      if (!cnpj && !pixKey) return '';
+      const safeCnpj = String(cnpj || '').trim();
+      const safePix = String(pixKey || '').trim();
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+          <p class="font-extrabold text-aqua-800 uppercase text-[10px]">Dados para Pagamento</p>
+          ${safeCnpj ? `
+            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-lg px-2.5 py-2">
+              <div class="min-w-0">
+                <span class="block text-[10px] font-bold text-slate-400 uppercase leading-none">CNPJ</span>
+                <span class="block text-xs font-bold text-slate-800 select-all break-all mt-0.5">${escapeHTML(safeCnpj)}</span>
+              </div>
+              <button type="button" data-copy-val="${escapeHTML(safeCnpj)}" data-copy-label="CNPJ"
+                onclick="copyCompanyPaymentValue(this.dataset.copyVal, this.dataset.copyLabel)"
+                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eaf5f8] hover:bg-[#d7eef5] text-[#084b63] border border-sky-200/80 font-bold text-[11px] active:scale-95 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copiar</span>
+              </button>
+            </div>
+          ` : ''}
+          ${safePix ? `
+            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-lg px-2.5 py-2">
+              <div class="min-w-0">
+                <span class="block text-[10px] font-bold text-slate-400 uppercase leading-none">Chave Pix</span>
+                <span class="block text-xs font-bold text-slate-800 select-all break-all mt-0.5">${escapeHTML(safePix)}</span>
+              </div>
+              <button type="button" data-copy-val="${escapeHTML(safePix)}" data-copy-label="Chave Pix"
+                onclick="copyCompanyPaymentValue(this.dataset.copyVal, this.dataset.copyLabel)"
+                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#eaf5f8] hover:bg-[#d7eef5] text-[#084b63] border border-sky-200/80 font-bold text-[11px] active:scale-95 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copiar</span>
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
     function sanitizeMonthlyValueInput(input) {
       if (!input) return;
       let v = String(input.value || '').replace(/[^0-9.,]/g, '');
@@ -3289,7 +3418,7 @@
       const dateBR = formatDateBR(effectiveDate);
       const monthName = getMonthNameFromISODate(effectiveDate);
       const companyName = state.company.name || 'Nossa Empresa';
-      return formatReminderTemplateForDisplay(tpl)
+      const baseMessage = formatReminderTemplateForDisplay(tpl)
         .replace(/\[\s*nome\s+do\s+cliente\s*\]/gi, client.name)
         .replace(/\[\s*m[eê]s\s*\]/gi, monthName)
         .replace(/\[\s*valor\s*\]/gi, valFormatted)
@@ -3297,6 +3426,8 @@
         .replace(/\[\s*data\s*\]/gi, dateBR)
         .replace(/\[\s*seu\s+nome\s*\/\s*nome\s+da\s+empresa\s*\]/gi, companyName)
         .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, companyName);
+      const paymentBlock = formatCompanyPaymentTextBlock();
+      return paymentBlock ? `${baseMessage.trim()}\n\n${paymentBlock}` : baseMessage;
     }
 
     // Determine if client qualifies for a reminder stage today
@@ -9872,6 +10003,42 @@
       doc.text('VALOR A RECEBER:', totalsBoxX + 4, currentY + 9);
       doc.text(formatCurrency(totalReceiving), pageWidth - 18, currentY + 9, { align: 'right' });
 
+      const stockPayDetails = getCompanyPaymentDetails();
+      if (stockPayDetails.hasAny) {
+        currentY += 20;
+        const payLines = [];
+        if (stockPayDetails.cnpj) {
+          payLines.push({ label: 'CNPJ:', value: stockPayDetails.cnpj.normalize('NFC') });
+        }
+        if (stockPayDetails.pixKey) {
+          payLines.push({ label: 'Chave Pix:', value: stockPayDetails.pixKey.normalize('NFC') });
+        }
+        const payDetailBoxH = 10 + payLines.length * 10.5;
+        if (currentY + payDetailBoxH > pageHeight - 22) {
+          doc.addPage();
+          currentY = 18;
+        }
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(14, currentY, pageWidth - 28, payDetailBoxH, 2.5, 2.5, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.8);
+        doc.setTextColor(7, 89, 133);
+        doc.text('DADOS PARA PAGAMENTO', 19, currentY + 6);
+        let pY = currentY + 11.5;
+        payLines.forEach(entry => {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.2);
+          doc.setTextColor(100, 116, 139);
+          doc.text(entry.label, 19, pY);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.8);
+          doc.setTextColor(15, 23, 42);
+          doc.text(entry.value, 19, pY + 4.4);
+          pY += 10.5;
+        });
+      }
+
       // Footer note
       doc.setDrawColor(226, 232, 240);
       doc.line(14, pageHeight - 18, pageWidth - 14, pageHeight - 18);
@@ -9899,6 +10066,7 @@
       lastGeneratedPdfKind = 'stock';
       lastGeneratedPdfDoc = doc;
 
+      const stockPaymentTextBlock = formatCompanyPaymentTextBlock();
       let summary = `*PEDIDO DE PRODUTOS - ${normalizedCompanyName.toUpperCase()}*\n`;
       summary += `Cliente: ${normalizedClientName}\n`;
       if (paymentDateBR) summary += `Data de Pagamento: ${paymentDateBR}\n`;
@@ -9907,16 +10075,24 @@
         summary += `• ${formatOrderNumber(s.qty)}x ${s.name} - ${formatCurrency(s.lineTotal)}\n`;
       });
       summary += `\n*Valor de Recebimento: ${formatCurrency(totalReceiving)}*`;
+      if (stockPaymentTextBlock) {
+        summary += `\n\n${stockPaymentTextBlock}`;
+      }
       lastGeneratedOrderSummary = summary.trim();
 
       const greeting = getOrderCaptionGreeting(new Date());
       const captionCompanyName = normalizedCompanyName.replace(/\s+/g, ' ').trim();
       const captionClientName = normalizedClientName.replace(/\s+/g, ' ').trim();
-      lastGeneratedOrderCaption = `${greeting} ${captionClientName}, segue a lista dos produtos ${captionCompanyName}, Obrigado!`;
+      const baseStockCaption = `${greeting} ${captionClientName}, segue a lista dos produtos ${captionCompanyName}, Obrigado!`;
+      lastGeneratedOrderCaption = stockPaymentTextBlock
+        ? `${baseStockCaption}\n\n${stockPaymentTextBlock}`
+        : baseStockCaption;
 
       const stockModalData = {
         clientName: normalizedClientName,
         clientAddress: clientStreetAddress,
+        cnpj: stockPayDetails.cnpj,
+        pixKey: stockPayDetails.pixKey,
         paymentDateBR,
         nowStr,
         items: soldItems,
@@ -10046,7 +10222,7 @@
     }
 
     function getActiveOrderShareCaption() {
-      if (lastGeneratedPdfKind !== 'order' && lastGeneratedPdfKind !== 'stock') return '';
+      if (lastGeneratedPdfKind !== 'order' && lastGeneratedPdfKind !== 'stock' && lastGeneratedPdfKind !== 'budget') return '';
       return String(lastGeneratedOrderCaption || '').trim();
     }
 
@@ -10128,6 +10304,8 @@
                 <span class="text-sm">${formatCurrency(data.totalReceiving)}</span>
               </div>
             </div>
+
+            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey)}
           </div>
 
           <div class="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 text-[10px] text-slate-500">
@@ -11483,8 +11661,17 @@
         }
         summaryRows.push({ label: 'Desconto:', value: `- ${formatCurrency(discount)}`, color: [4, 120, 87], bold: true });
       }
+      const budgetPayDetails = getCompanyPaymentDetails();
+      const budgetPayEntries = [];
+      if (budgetPayDetails.cnpj) {
+        budgetPayEntries.push({ label: 'CNPJ:', value: budgetPayDetails.cnpj.normalize('NFC') });
+      }
+      if (budgetPayDetails.pixKey) {
+        budgetPayEntries.push({ label: 'Chave Pix:', value: budgetPayDetails.pixKey.normalize('NFC') });
+      }
       const payLinesEst = doc.splitTextToSize(paymentMethodsText, pageWidth - 38);
-      const payBoxHeight = 10.5 + payLinesEst.length * 4.5;
+      const extraPayDetailsH = budgetPayEntries.length > 0 ? (3 + budgetPayEntries.length * 9.8) : 0;
+      const payBoxHeight = 10.5 + payLinesEst.length * 4.5 + extraPayDetailsH;
       const totalsBoxHeight = summaryRows.length > 0 ? 14 + summaryRows.length * 5.6 : 14;
       const bottomBlocksHeight = 5 + payBoxHeight + 5 + totalsBoxHeight;
       const footerReserve = 21;
@@ -11629,6 +11816,23 @@
         doc.setFontSize(9.2);
         doc.setTextColor(30, 41, 59);
         doc.text(payLinesEst, 19, currentY + 11.2);
+        if (budgetPayEntries.length > 0) {
+          let bpY = currentY + 11.2 + payLinesEst.length * 4.5 + 1;
+          doc.setDrawColor(226, 232, 240);
+          doc.line(19, bpY - 2.4, pageWidth - 19, bpY - 2.4);
+          bpY += 1.6;
+          budgetPayEntries.forEach(entry => {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(100, 116, 139);
+            doc.text(entry.label, 19, bpY);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9.5);
+            doc.setTextColor(15, 23, 42);
+            doc.text(entry.value, 19, bpY + 4.1);
+            bpY += 9.8;
+          });
+        }
         currentY += payBoxHeight + 5;
       }
 
@@ -11700,9 +11904,13 @@
         creator: 'G.M Piscinas Pro'
       });
 
+      const budgetPaymentTextBlock = formatCompanyPaymentTextBlock();
+      const budgetGreeting = getOrderCaptionGreeting(new Date());
       lastGeneratedPdfDoc = doc;
       lastGeneratedPdfKind = 'budget';
-      lastGeneratedOrderCaption = '';
+      lastGeneratedOrderCaption = budgetPaymentTextBlock
+        ? `${budgetGreeting} ${normalizedClientName}, segue o orçamento de ${normalizedCompanyName}, Obrigado!\n\n${budgetPaymentTextBlock}`
+        : '';
 
       // Build plain-text fallback summary for WhatsApp/Email
       let summary = `*ORÇAMENTO - ${normalizedCompanyName.toUpperCase()}*\n`;
@@ -11728,6 +11936,9 @@
       }
       summary += `*${serviceTitle === 'Reajuste' ? 'NOVA MENSALIDADE' : 'TOTAL'}: ${formatCurrency(total)}*`;
       summary += `\nFormas de pagamento: ${paymentMethodsText}`;
+      if (budgetPaymentTextBlock) {
+        summary += `\n\n${budgetPaymentTextBlock}`;
+      }
       lastGeneratedOrderSummary = summary.trim();
 
       const modalData = {
@@ -11742,7 +11953,10 @@
         subtotal,
         discount,
         total,
-        paymentMethodsText
+        paymentMethodsText,
+        cnpj: budgetPayDetails.cnpj,
+        pixKey: budgetPayDetails.pixKey,
+        caption: lastGeneratedOrderCaption
       };
       lastGeneratedBudgetModalData = modalData;
 
@@ -11807,6 +12021,8 @@
               <p class="font-medium text-slate-700">${escapeHTML(data.paymentMethodsText || BUDGET_FIXED_PAYMENT_METHODS_TEXT)}</p>
             </div>
 
+            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey)}
+
             <!-- Totals Preview at the very bottom, right-aligned -->
             <div class="flex justify-end">
               <div class="w-full sm:w-3/4 p-3 rounded-xl bg-sky-50/70 border border-sky-200 text-xs space-y-1.5">
@@ -11851,6 +12067,7 @@
 
     function openBudgetPdfModal(data) {
       lastGeneratedPdfKind = 'budget';
+      lastGeneratedOrderCaption = typeof data.caption === 'string' ? data.caption : (lastGeneratedOrderCaption || '');
       lastGeneratedBudgetModalData = data;
 
       openModal(`
@@ -12088,6 +12305,32 @@
                       onfocus="this.dataset.prevPhone = this.value"
                       oninput="const f = handlePhoneInput(this, event); updateCompanyField('phone', f)"
                       placeholder="(00) 00000-0000"
+                      class="w-full px-3.5 py-3 rounded-xl border text-sm font-semibold outline-none transition ${companyEditMode
+                        ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
+                        : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
+                  </div>
+
+                  <div>
+                    <label for="opt-comp-cnpj" class="block text-xs font-bold text-slate-500 uppercase mb-1">CNPJ</label>
+                    <input type="text" inputmode="numeric" id="opt-comp-cnpj" maxlength="18"
+                      value="${escapeHTML(maskCnpj(comp.cnpj || ''))}"
+                      data-prev-cnpj="${escapeHTML(maskCnpj(comp.cnpj || ''))}"
+                      ${companyEditMode ? '' : 'disabled'}
+                      onfocus="this.dataset.prevCnpj = this.value"
+                      oninput="const f = handleCnpjInput(this, event); updateCompanyField('cnpj', f)"
+                      placeholder="00.000.000/0000-00"
+                      class="w-full px-3.5 py-3 rounded-xl border text-sm font-semibold outline-none transition ${companyEditMode
+                        ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
+                        : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
+                  </div>
+
+                  <div>
+                    <label for="opt-comp-pix" class="block text-xs font-bold text-slate-500 uppercase mb-1">Chave Pix</label>
+                    <input type="text" id="opt-comp-pix" maxlength="100" autocapitalize="none" spellcheck="false"
+                      value="${escapeHTML(comp.pixKey || '')}"
+                      ${companyEditMode ? '' : 'disabled'}
+                      oninput="const v = sanitizePixKey(this.value); if (this.value !== v) this.value = v; updateCompanyField('pixKey', v)"
+                      placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória"
                       class="w-full px-3.5 py-3 rounded-xl border text-sm font-semibold outline-none transition ${companyEditMode
                         ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
                         : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}" />
@@ -12382,6 +12625,8 @@
         companyEditSnapshot = {
           name: state.company.name || '',
           phone: state.company.phone || '',
+          cnpj: state.company.cnpj || '',
+          pixKey: state.company.pixKey || '',
           logo: state.company.logo || null,
           updatedAt: state.company.updatedAt || '',
           hadPending: hasPendingSyncChanges,
@@ -12404,6 +12649,8 @@
           ...state.company,
           name: companyEditSnapshot.name,
           phone: companyEditSnapshot.phone,
+          cnpj: companyEditSnapshot.cnpj || '',
+          pixKey: companyEditSnapshot.pixKey || '',
           logo: companyEditSnapshot.logo,
           updatedAt: companyEditSnapshot.updatedAt || ''
         };
@@ -12428,10 +12675,16 @@
       if (!companyEditMode) return;
       const name = document.getElementById('opt-comp-name').value.trim();
       const phone = maskPhone(document.getElementById('opt-comp-phone').value.trim());
+      const cnpjEl = document.getElementById('opt-comp-cnpj');
+      const pixEl = document.getElementById('opt-comp-pix');
+      const cnpj = maskCnpj(cnpjEl ? cnpjEl.value.trim() : '');
+      const pixKey = sanitizePixKey(pixEl ? pixEl.value.trim() : '').trim();
       state.company.name = name;
       state.company.phone = phone;
+      state.company.cnpj = cnpj;
+      state.company.pixKey = pixKey;
       state.company.updatedAt = new Date().toISOString();
-      if (name || phone) {
+      if (name || phone || cnpj || pixKey) {
         state.onboardingCompleted = true;
       }
       companyEditSnapshot = null;
@@ -12904,6 +13157,8 @@
         company: {
           name: (state.company && state.company.name) || '',
           phone: (state.company && state.company.phone) || '',
+          cnpj: (state.company && state.company.cnpj) || '',
+          pixKey: (state.company && state.company.pixKey) || '',
           logo: (state.company && state.company.logo) || null
         }
       };
@@ -13396,10 +13651,12 @@
         }
       }
 
-      if (backup.company && (!state.company.name && !state.company.phone && !state.company.logo)) {
+      if (backup.company && (!state.company.name && !state.company.phone && !state.company.cnpj && !state.company.pixKey && !state.company.logo)) {
         state.company = {
           name: String(backup.company.name || ''),
           phone: maskPhone(String(backup.company.phone || '')),
+          cnpj: maskCnpj(String(backup.company.cnpj || '')),
+          pixKey: sanitizePixKey(String(backup.company.pixKey || '')).trim(),
           logo: backup.company.logo || null,
           updatedAt: new Date().toISOString()
         };
