@@ -3283,6 +3283,44 @@
       };
     }
 
+    function getCompanyCnpjFormatted() {
+      const comp = (state && state.company) || {};
+      const raw = maskCnpj(comp.cnpj || '').trim();
+      return raw ? raw : '';
+    }
+
+    function drawPdfCompanyHeaderText(doc, normalizedCompanyName, phoneStr, nowStr, textStartX) {
+      const cnpj = getCompanyCnpjFormatted().normalize('NFC');
+      doc.setTextColor(255, 255, 255);
+      if (cnpj) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text(normalizedCompanyName, textStartX, 15.5);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(12.5);
+        doc.text(`CNPJ: ${cnpj}`, textStartX, 22);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10.5);
+        doc.text(phoneStr, textStartX, 29);
+
+        doc.setFontSize(9.5);
+        doc.text(`Emitido em: ${nowStr}`, textStartX, 35.5);
+      } else {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text(normalizedCompanyName, textStartX, 19);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10.5);
+        doc.text(phoneStr, textStartX, 27);
+
+        doc.setFontSize(9.5);
+        doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
+      }
+    }
+
     function formatCompanyPixBlock(pixKey, ownerName = '') {
       const cleanPix = sanitizePixKey(pixKey || '').trim();
       if (!cleanPix) return '';
@@ -9684,19 +9722,9 @@
         : [];
       const metaBoxHeight = addrLines.length > 0 ? (23 + addrLines.length * 5.2 + 2) : 24;
 
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.text(normalizedCompanyName, textStartX, 19);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10.5);
       const phoneStr = state.company.phone ? `Telefone / WhatsApp: ${String(state.company.phone).normalize('NFC')}` : 'Manutenção e Tratamento de Piscinas';
-      doc.text(phoneStr, textStartX, 27);
-
       const nowStr = new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      doc.setFontSize(9.5);
-      doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
+      drawPdfCompanyHeaderText(doc, normalizedCompanyName, phoneStr, nowStr, textStartX);
 
       // Order Metadata Box
       doc.setFillColor(240, 249, 255); // Sky-50
@@ -9971,19 +9999,9 @@
         ? doc.splitTextToSize(`Endereço: ${clientStreetAddress}`, pageWidth - 38).slice(0, 2)
         : [];
 
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.text(normalizedCompanyName, textStartX, 19);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10.5);
       const phoneStr = state.company.phone ? `Telefone / WhatsApp: ${String(state.company.phone).normalize('NFC')}` : 'Manutenção e Tratamento de Piscinas';
-      doc.text(phoneStr, textStartX, 27);
-
       const nowStr = new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      doc.setFontSize(9.5);
-      doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
+      drawPdfCompanyHeaderText(doc, normalizedCompanyName, phoneStr, nowStr, textStartX);
 
       // Metadata Box
       const extraAddrHeight = stockAddrLines.length > 0 ? (stockAddrLines.length * 5.2 + 1) : 0;
@@ -10226,8 +10244,9 @@
                 `}
               </div>
               <div class="min-w-0">
-                <p class="font-display font-extrabold ${isFullPage ? 'text-lg' : 'text-base'} truncate text-white">${escapeHTML(companyName)}</p>
-                ${state.company.phone ? `<p class="text-xs font-medium text-sky-100">${escapeHTML(state.company.phone)}</p>` : ''}
+                <p class="font-display font-extrabold ${isFullPage ? 'text-lg' : 'text-base'} truncate text-white leading-tight">${escapeHTML(companyName)}</p>
+                ${getCompanyCnpjFormatted() ? `<p class="${isFullPage ? 'text-[14.5px]' : 'text-[13.5px]'} font-semibold text-white/95 leading-snug mt-0.5">CNPJ: ${escapeHTML(getCompanyCnpjFormatted())}</p>` : ''}
+                ${state.company.phone ? `<p class="text-xs font-medium text-sky-100 mt-0.5">${escapeHTML(state.company.phone)}</p>` : ''}
                 <p class="text-[11px] text-sky-200 mt-0.5">Emitido em: ${escapeHTML(nowStr)}</p>
               </div>
             </div>
@@ -10325,8 +10344,9 @@
               `}
             </div>
             <div class="min-w-0">
-              <p class="font-display font-extrabold text-base truncate text-white">${escapeHTML(companyName)}</p>
-              ${state.company.phone ? `<p class="text-xs font-medium text-sky-100">${escapeHTML(state.company.phone)}</p>` : ''}
+              <p class="font-display font-extrabold text-base truncate text-white leading-tight">${escapeHTML(companyName)}</p>
+              ${(data.cnpj || getCompanyCnpjFormatted()) ? `<p class="text-[13.5px] font-semibold text-white/95 leading-snug mt-0.5">CNPJ: ${escapeHTML(data.cnpj || getCompanyCnpjFormatted())}</p>` : ''}
+              ${state.company.phone ? `<p class="text-xs font-medium text-sky-100 mt-0.5">${escapeHTML(state.company.phone)}</p>` : ''}
               <p class="text-[11px] text-sky-200 mt-0.5">Emitido em: ${escapeHTML(data.nowStr)}</p>
             </div>
           </div>
@@ -11653,18 +11673,8 @@
 
       const nowStr = new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(18);
-      doc.text(normalizedCompanyName, textStartX, 19);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(10.5);
       const phoneStr = state.company.phone ? `Telefone / WhatsApp: ${String(state.company.phone).normalize('NFC')}` : 'Manutenção e Tratamento de Piscinas';
-      doc.text(phoneStr, textStartX, 27);
-
-      doc.setFontSize(9.5);
-      doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
+      drawPdfCompanyHeaderText(doc, normalizedCompanyName, phoneStr, nowStr, textStartX);
 
       // Budget Metadata Box (Sky-50 matching Produtos PDF, compact vertical rhythm for 1-page fit)
       const extraMetaLines = (clientPhone ? 1 : 0) + (serviceTitle ? 1 : 0) + (firstPaymentDateBR ? 1 : 0);
@@ -12035,8 +12045,9 @@
               `}
             </div>
             <div class="min-w-0">
-              <p class="font-display font-extrabold text-base truncate text-white">${escapeHTML(companyName)}</p>
-              ${state.company.phone ? `<p class="text-xs font-medium text-sky-100">${escapeHTML(state.company.phone)}</p>` : ''}
+              <p class="font-display font-extrabold text-base truncate text-white leading-tight">${escapeHTML(companyName)}</p>
+              ${(data.cnpj || getCompanyCnpjFormatted()) ? `<p class="text-[13.5px] font-semibold text-white/95 leading-snug mt-0.5">CNPJ: ${escapeHTML(data.cnpj || getCompanyCnpjFormatted())}</p>` : ''}
+              ${state.company.phone ? `<p class="text-xs font-medium text-sky-100 mt-0.5">${escapeHTML(state.company.phone)}</p>` : ''}
               <p class="text-[11px] text-sky-200 mt-0.5">Emitido em: ${escapeHTML(data.nowStr)}</p>
             </div>
           </div>
