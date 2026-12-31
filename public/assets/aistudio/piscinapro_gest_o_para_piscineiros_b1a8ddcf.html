@@ -9551,9 +9551,11 @@
     }
 
     let cachedSquareLogoEntry = { source: null, square: null };
+    let cachedPdfLogoEntry = { source: null, result: null };
 
     function warmSquareLogoCache() {
       const logo = state.company && state.company.logo;
+      cachedPdfLogoEntry = { source: null, result: null };
       if (!logo) {
         cachedSquareLogoEntry = { source: null, square: null };
         return;
@@ -9566,6 +9568,161 @@
           cachedSquareLogoEntry = { source: logo, square: squared || logo };
         }
       });
+    }
+
+    function traceRoundedRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function drawFallbackWavesIcon(ctx, boxX, boxY, boxPx) {
+      const iconPx = boxPx * (24 / 56);
+      const scale = iconPx / 24;
+      const offsetX = boxX + (boxPx - iconPx) / 2;
+      const offsetY = boxY + (boxPx - iconPx) / 2;
+      const wavePaths = [
+        'M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1',
+        'M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1',
+        'M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1'
+      ];
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(scale, scale);
+      ctx.strokeStyle = '#bae6fd';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (typeof Path2D === 'function') {
+        wavePaths.forEach(d => ctx.stroke(new Path2D(d)));
+      } else {
+        [6, 12, 18].forEach(y => {
+          ctx.beginPath();
+          ctx.moveTo(2, y);
+          ctx.bezierCurveTo(4.5, y + 1.5, 7, y - 1.5, 9.5, y - 1);
+          ctx.bezierCurveTo(12, y - 0.5, 12, y + 1.5, 14.5, y + 1);
+          ctx.bezierCurveTo(17, y + 0.5, 17.5, y - 1, 19.5, y - 1);
+          ctx.bezierCurveTo(20.8, y - 1, 21.4, y - 0.5, 22, y);
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
+
+    function renderPdfBadgeCanvas(loadedImg) {
+      const boxPx = 480;
+      const padPx = 64;
+      const totalPx = boxPx + padPx * 2;
+      const radius = boxPx * (16 / 56); // Matches Tailwind rounded-2xl on w-14 h-14 (16px / 56px)
+      const canvas = document.createElement('canvas');
+      canvas.width = totalPx;
+      canvas.height = totalPx;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.clearRect(0, 0, totalPx, totalPx);
+
+      // 1) Soft drop shadow behind rounded badge
+      ctx.save();
+      ctx.shadowColor = 'rgba(2, 22, 36, 0.34)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 12;
+      traceRoundedRectPath(ctx, padPx, padPx, boxPx, boxPx, radius);
+      ctx.fillStyle = loadedImg ? '#084b63' : '#074158';
+      ctx.fill();
+      ctx.restore();
+
+      // 2) Clipped content: either cover-cropped company logo or default gradient + waves icon
+      ctx.save();
+      traceRoundedRectPath(ctx, padPx, padPx, boxPx, boxPx, radius);
+      ctx.clip();
+      if (loadedImg && loadedImg.naturalWidth > 0 && loadedImg.naturalHeight > 0) {
+        ctx.fillStyle = '#084b63';
+        ctx.fillRect(padPx, padPx, boxPx, boxPx);
+        const iw = loadedImg.naturalWidth;
+        const ih = loadedImg.naturalHeight;
+        const scale = Math.max(boxPx / iw, boxPx / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = padPx + (boxPx - dw) / 2;
+        const dy = padPx + (boxPx - dh) / 2;
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(loadedImg, dx, dy, dw, dh);
+      } else {
+        const grad = ctx.createLinearGradient(padPx, padPx, padPx + boxPx, padPx + boxPx);
+        grad.addColorStop(0, '#0c7da3');
+        grad.addColorStop(1, '#074158');
+        ctx.fillStyle = grad;
+        ctx.fillRect(padPx, padPx, boxPx, boxPx);
+        drawFallbackWavesIcon(ctx, padPx, padPx, boxPx);
+      }
+      ctx.restore();
+
+      // 3) Subtle rounded frame border matching preview
+      ctx.save();
+      traceRoundedRectPath(ctx, padPx, padPx, boxPx, boxPx, radius);
+      ctx.strokeStyle = loadedImg ? 'rgba(148, 163, 184, 0.42)' : 'rgba(56, 189, 248, 0.34)';
+      ctx.lineWidth = loadedImg ? 10 : 8;
+      ctx.stroke();
+      ctx.restore();
+
+      return {
+        dataUrl: canvas.toDataURL('image/png'),
+        padRatio: padPx / boxPx
+      };
+    }
+
+    function renderPdfCompanyLogoDataURL(logoDataUrl) {
+      const cleanSrc = typeof logoDataUrl === 'string' && logoDataUrl.trim() ? logoDataUrl.trim() : '';
+      const cacheKey = cleanSrc || '__DEFAULT_WAVES__';
+      if (cachedPdfLogoEntry.source === cacheKey && cachedPdfLogoEntry.result) {
+        return Promise.resolve(cachedPdfLogoEntry.result);
+      }
+      if (!cleanSrc) {
+        const result = renderPdfBadgeCanvas(null);
+        if (result) cachedPdfLogoEntry = { source: cacheKey, result };
+        return Promise.resolve(result);
+      }
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = function() {
+          const result = renderPdfBadgeCanvas(img);
+          if (result) cachedPdfLogoEntry = { source: cacheKey, result };
+          resolve(result);
+        };
+        img.onerror = function() {
+          resolve(renderPdfBadgeCanvas(null));
+        };
+        img.src = cleanSrc;
+      });
+    }
+
+    async function drawPdfCompanyLogo(doc, rawLogo) {
+      const boxX = 14;
+      const boxY = 7;
+      const boxSize = 28;
+      try {
+        const rendered = await renderPdfCompanyLogoDataURL(rawLogo);
+        if (rendered && rendered.dataUrl) {
+          const padMm = boxSize * rendered.padRatio;
+          doc.addImage(rendered.dataUrl, 'PNG', boxX - padMm, boxY - padMm, boxSize + padMm * 2, boxSize + padMm * 2);
+          return 48;
+        }
+      } catch (err) {
+        console.warn('Erro ao inserir logo arredondada no PDF:', err);
+      }
+      return 16;
     }
 
     function getOrderCaptionGreeting(now = new Date()) {
@@ -9680,38 +9837,8 @@
       doc.setFillColor(7, 89, 133); // #075985
       doc.rect(0, 0, pageWidth, 42, 'F');
 
-      let textStartX = 16;
-
-      // Company Logo covering the full square proportionally with zero white borders
-      if (state.company.logo) {
-        try {
-          const boxX = 14;
-          const boxY = 7;
-          const boxSize = 28;
-
-          let logoData = state.company.logo;
-          if (cachedSquareLogoEntry.source === logoData && cachedSquareLogoEntry.square) {
-            logoData = cachedSquareLogoEntry.square;
-          } else {
-            const props = doc.getImageProperties(logoData);
-            if (props && props.width && props.height && Math.abs(props.width - props.height) > 2) {
-              logoData = await ensureSquareCoverDataURL(logoData, 800);
-              cachedSquareLogoEntry = { source: state.company.logo, square: logoData };
-            }
-          }
-
-          const isPng = logoData.startsWith('data:image/png');
-          const imgFormat = isPng ? 'PNG' : 'JPEG';
-
-          doc.addImage(logoData, imgFormat, boxX, boxY, boxSize, boxSize);
-          doc.setDrawColor(56, 189, 248);
-          doc.setLineWidth(0.4);
-          doc.rect(boxX, boxY, boxSize, boxSize, 'S');
-          textStartX = 48;
-        } catch (err) {
-          console.warn('Erro ao inserir logo no PDF:', err);
-        }
-      }
+      // Company Logo (or default waves emblem) rounded with subtle shadow matching preview
+      const textStartX = await drawPdfCompanyLogo(doc, state.company.logo);
 
       // Company Name & Phone
       const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
@@ -9958,37 +10085,8 @@
       doc.setFillColor(7, 89, 133); // #075985
       doc.rect(0, 0, pageWidth, 42, 'F');
 
-      let textStartX = 16;
-
-      if (state.company.logo) {
-        try {
-          const boxX = 14;
-          const boxY = 7;
-          const boxSize = 28;
-
-          let logoData = state.company.logo;
-          if (cachedSquareLogoEntry.source === logoData && cachedSquareLogoEntry.square) {
-            logoData = cachedSquareLogoEntry.square;
-          } else {
-            const props = doc.getImageProperties(logoData);
-            if (props && props.width && props.height && Math.abs(props.width - props.height) > 2) {
-              logoData = await ensureSquareCoverDataURL(logoData, 800);
-              cachedSquareLogoEntry = { source: state.company.logo, square: logoData };
-            }
-          }
-
-          const isPng = logoData.startsWith('data:image/png');
-          const imgFormat = isPng ? 'PNG' : 'JPEG';
-
-          doc.addImage(logoData, imgFormat, boxX, boxY, boxSize, boxSize);
-          doc.setDrawColor(56, 189, 248);
-          doc.setLineWidth(0.4);
-          doc.rect(boxX, boxY, boxSize, boxSize, 'S');
-          textStartX = 48;
-        } catch (err) {
-          console.warn('Erro ao inserir logo no PDF de estoque:', err);
-        }
-      }
+      // Company Logo (or default waves emblem) rounded with subtle shadow matching preview
+      const textStartX = await drawPdfCompanyLogo(doc, state.company.logo);
 
       const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
       const normalizedClientName = String(clientName || '').normalize('NFC');
@@ -11637,32 +11735,8 @@
       doc.setFillColor(7, 89, 133); // #075985
       doc.rect(0, 0, pageWidth, 42, 'F');
 
-      let textStartX = 16;
-
-      if (state.company.logo) {
-        try {
-          const boxX = 14;
-          const boxY = 7;
-          const boxSize = 28;
-
-          let logoData = state.company.logo;
-          const props = doc.getImageProperties(logoData);
-          if (props && props.width && props.height && Math.abs(props.width - props.height) > 2) {
-            logoData = await ensureSquareCoverDataURL(logoData, 800);
-          }
-
-          const isPng = logoData.startsWith('data:image/png');
-          const imgFormat = isPng ? 'PNG' : 'JPEG';
-
-          doc.addImage(logoData, imgFormat, boxX, boxY, boxSize, boxSize);
-          doc.setDrawColor(56, 189, 248);
-          doc.setLineWidth(0.4);
-          doc.rect(boxX, boxY, boxSize, boxSize, 'S');
-          textStartX = 48;
-        } catch (err) {
-          console.warn('Erro ao inserir logo no PDF de orçamento:', err);
-        }
-      }
+      // Company Logo (or default waves emblem) rounded with subtle shadow matching preview
+      const textStartX = await drawPdfCompanyLogo(doc, state.company.logo);
 
       const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
       const normalizedClientName = String(clientName || '').normalize('NFC');
