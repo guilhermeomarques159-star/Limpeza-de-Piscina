@@ -9354,6 +9354,76 @@
       return `${greeting} ${cleanClientName}, poderia providenciar ${productPhrase} na lista? Muito obrigado!`;
     }
 
+    function extractStreetAndNumberFromText(raw) {
+      const text = String(raw || '').normalize('NFC').trim();
+      if (!text) return '';
+
+      const firstLine = text.split(/\r?\n/).map(line => line.trim()).find(Boolean) || '';
+      if (!firstLine) return '';
+
+      const streetKeywordRegex = /\b(?:rua|r\.|av\.?|avenida|alameda|al\.?|travessa|tv\.?|estrada|rod\.?|rodovia|pra[cç]a|p[cç]a\.?|viela|largo|servid[aã]o|condom[ií]nio|cond\.?|ch[aá]cara|fazenda|s[ií]tio)\b/i;
+      const pureNeighborhoodRegex = /^(?:bairro|b\.|jd\.?|jardim|vila|vl\.?|parque|pq\.?|residencial|res\.?|loteamento|lot\.?)\b/i;
+      const hasStreetKeyword = streetKeywordRegex.test(firstLine);
+
+      if (pureNeighborhoodRegex.test(firstLine) && !hasStreetKeyword) {
+        return '';
+      }
+
+      const stripTrailingNeighborhood = (segment) => {
+        let out = String(segment || '').trim();
+        out = out.replace(/\s+(?:[-–|;]|bairro\b|b\.\s+).*$/i, '').trim();
+        out = out.replace(/[,;:\-–|/]+$/, '').trim();
+        return out;
+      };
+
+      const commaIdx = firstLine.indexOf(',');
+      let result = '';
+
+      if (commaIdx !== -1) {
+        const beforeComma = stripTrailingNeighborhood(firstLine.slice(0, commaIdx));
+        const afterComma = firstLine.slice(commaIdx + 1).trim();
+
+        const houseNumberMatch = afterComma.match(
+          /^(?:(?:n[º°o]|n[úu]mero|numero|num)\s*\.?\s*|n\.\s*|n\s+(?=\d))?(\d+[a-zA-Z]?|s\s*\/\s*n)(?=$|\s*[,;\-–|/]|\s+(?:bairro|b\.|centro|jardim|jd\.|vila|ap|apto|bloco|fundos|cep|pr[oó]x|perto|esq)\b)/i
+        );
+
+        if (beforeComma) {
+          if (houseNumberMatch && houseNumberMatch[0]) {
+            const cleanNum = houseNumberMatch[0].replace(/\s+/g, ' ').trim();
+            result = `${beforeComma}, ${cleanNum}`;
+          } else {
+            result = beforeComma;
+          }
+        }
+      } else {
+        result = stripTrailingNeighborhood(firstLine);
+      }
+
+      result = result.replace(/[,;:\-–|/]+$/, '').replace(/\s+/g, ' ').trim();
+      if (!result) return '';
+
+      if (pureNeighborhoodRegex.test(result) && !streetKeywordRegex.test(result)) {
+        return '';
+      }
+
+      // Skip bare neighborhood names that have neither a street prefix nor a number
+      if (!streetKeywordRegex.test(result) && !/\d/.test(result)) {
+        return '';
+      }
+
+      return result;
+    }
+
+    function getCurrentOrderClientAddress() {
+      const order = state.currentOrder;
+      if (!order || !order.clientId) return '';
+      const client = (state.clients || []).find(item => String(item.id) === String(order.clientId));
+      if (!client) return '';
+      const fromNotes = extractStreetAndNumberFromText(client.notes || '');
+      if (fromNotes) return fromNotes;
+      return extractStreetAndNumberFromText(client.address || '');
+    }
+
     async function generateOrderPDF() {
       const items = getSelectedOrderItems();
       if (items.length === 0) {
@@ -9413,6 +9483,11 @@
       // Company Name & Phone
       const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
       const normalizedClientName = String(clientName || '').normalize('NFC');
+      const clientStreetAddress = getCurrentOrderClientAddress();
+      const addrLines = clientStreetAddress
+        ? doc.splitTextToSize(`Endereço: ${clientStreetAddress}`, pageWidth - 38).slice(0, 2)
+        : [];
+      const metaBoxHeight = addrLines.length > 0 ? (23 + addrLines.length * 5.2 + 2) : 24;
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
@@ -9431,7 +9506,7 @@
       // Order Metadata Box
       doc.setFillColor(240, 249, 255); // Sky-50
       doc.setDrawColor(186, 230, 253); // Sky-200
-      doc.roundedRect(14, 49, pageWidth - 28, 24, 3, 3, 'FD');
+      doc.roundedRect(14, 49, pageWidth - 28, metaBoxHeight, 3, 3, 'FD');
 
       doc.setTextColor(12, 74, 110);
       doc.setFont('helvetica', 'bold');
@@ -9441,9 +9516,16 @@
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
       doc.setTextColor(15, 23, 42);
-      doc.text(`Cliente: ${normalizedClientName}`, 19, 67);
+      doc.text(`Cliente: ${normalizedClientName}`, 19, addrLines.length > 0 ? 66 : 67);
 
-      let currentY = 81;
+      if (addrLines.length > 0) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(51, 65, 85);
+        doc.text(addrLines, 19, 72.5);
+      }
+
+      let currentY = 49 + metaBoxHeight + 7;
 
       // Group items by Category
       const categoriesOrder = ['PACOTES', 'GARRAFAS', 'BALDES', 'OUTROS MATERIAIS'];
@@ -9549,7 +9631,7 @@
       renderCurrentView();
 
       // Open Visual Preview & Share Modal
-      openOrderPdfModal(items, true, clientName, nowStr, lastGeneratedOrderCaption);
+      openOrderPdfModal(items, true, clientName, nowStr, lastGeneratedOrderCaption, clientStreetAddress);
     }
 
     async function generateStockPDF() {
@@ -9687,6 +9769,12 @@
 
       const normalizedCompanyName = String(state.company.name || 'G.M Piscinas Pro').normalize('NFC');
       const normalizedClientName = String(clientName || '').normalize('NFC');
+      const clientStreetAddress = registeredClient
+        ? (extractStreetAndNumberFromText(registeredClient.notes || '') || extractStreetAndNumberFromText(registeredClient.address || ''))
+        : '';
+      const stockAddrLines = clientStreetAddress
+        ? doc.splitTextToSize(`Endereço: ${clientStreetAddress}`, pageWidth - 38).slice(0, 2)
+        : [];
 
       doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'bold');
@@ -9703,7 +9791,8 @@
       doc.text(`Emitido em: ${nowStr}`, textStartX, 34);
 
       // Metadata Box
-      const metaBoxHeight = paymentDateBR ? 30 : 24;
+      const extraAddrHeight = stockAddrLines.length > 0 ? (stockAddrLines.length * 5.2 + 1) : 0;
+      const metaBoxHeight = (paymentDateBR ? 30 : 24) + extraAddrHeight;
       doc.setFillColor(240, 249, 255);
       doc.setDrawColor(186, 230, 253);
       doc.roundedRect(14, 49, pageWidth - 28, metaBoxHeight, 3, 3, 'FD');
@@ -9716,12 +9805,20 @@
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
       doc.setTextColor(15, 23, 42);
-      doc.text(`Cliente: ${normalizedClientName}`, 19, 67);
+      doc.text(`Cliente: ${normalizedClientName}`, 19, (stockAddrLines.length > 0 || paymentDateBR) ? 66 : 67);
+
+      let metaLineY = 72.5;
+      if (stockAddrLines.length > 0) {
+        doc.setFontSize(10);
+        doc.setTextColor(51, 65, 85);
+        doc.text(stockAddrLines, 19, metaLineY);
+        metaLineY += stockAddrLines.length * 5.2 + 0.8;
+      }
 
       if (paymentDateBR) {
         doc.setFontSize(10);
         doc.setTextColor(51, 65, 85);
-        doc.text(`Data de Pagamento: ${paymentDateBR}`, 19, 73.5);
+        doc.text(`Data de Pagamento: ${paymentDateBR}`, 19, metaLineY);
       }
 
       let currentY = 49 + metaBoxHeight + 7;
@@ -9819,6 +9916,7 @@
 
       const stockModalData = {
         clientName: normalizedClientName,
+        clientAddress: clientStreetAddress,
         paymentDateBR,
         nowStr,
         items: soldItems,
@@ -9876,7 +9974,7 @@
       if (toastMessage) showToast(toastMessage);
     }
 
-    function buildOrderPdfSheetHTML(items, isClientOrder, clientName, nowStr, isFullPage = false) {
+    function buildOrderPdfSheetHTML(items, isClientOrder, clientName, nowStr, isFullPage = false, clientAddress = '') {
       const categoriesOrder = ['PACOTES', 'GARRAFAS', 'BALDES', 'OUTROS MATERIAIS'];
       const companyName = state.company.name || 'G.M Piscinas Pro';
       const totalItems = items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
@@ -9907,6 +10005,7 @@
                   ${isClientOrder ? 'Pedido para Cliente' : 'Pedido para Loja'}
                 </p>
                 ${isClientOrder ? `<p class="text-slate-700 font-semibold mt-0.5 truncate">Cliente: ${escapeHTML(clientName)}</p>` : ''}
+                ${isClientOrder && clientAddress ? `<p class="text-[11px] text-slate-600 mt-0.5 break-words">Endereço: ${escapeHTML(clientAddress)}</p>` : ''}
               </div>
               ${isFullPage ? `<span class="text-[11px] font-bold text-aqua-800 bg-white border border-sky-200 rounded-lg px-2.5 py-1 shrink-0">${items.length} ${items.length === 1 ? 'item' : 'itens'} (${totalItems} un.)</span>` : ''}
             </div>
@@ -10001,6 +10100,7 @@
           <div class="p-3.5 bg-sky-50/70 border-b border-sky-100 text-xs space-y-1">
             <p class="font-extrabold text-aqua-900 uppercase">Pedido para Cliente</p>
             <p class="text-slate-700 font-semibold">Cliente: <span class="text-slate-800 font-bold">${escapeHTML(data.clientName)}</span></p>
+            ${data.clientAddress ? `<p class="text-[11px] text-slate-600 break-words">Endereço: <span class="font-semibold text-slate-700">${escapeHTML(data.clientAddress)}</span></p>` : ''}
             ${data.paymentDateBR ? `<p class="text-[11px] text-slate-600">Data de Pagamento: <span class="font-bold text-slate-800">${escapeHTML(data.paymentDateBR)}</span></p>` : ''}
           </div>
 
@@ -10066,13 +10166,13 @@
       `);
     }
 
-    function openOrderPdfModal(items, isClientOrder, clientName, nowStr, captionOverride) {
+    function openOrderPdfModal(items, isClientOrder, clientName, nowStr, captionOverride, clientAddress = '') {
       lastGeneratedPdfKind = 'order';
       const captionText = typeof captionOverride === 'string'
         ? captionOverride
         : (lastGeneratedOrderCaption || buildOrderShareCaption(clientName, items, new Date()));
       lastGeneratedOrderCaption = captionText;
-      lastGeneratedOrderModalData = { items, isClientOrder, clientName, nowStr, caption: captionText };
+      lastGeneratedOrderModalData = { items, isClientOrder, clientName, nowStr, caption: captionText, clientAddress };
 
       openModal(`
         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-sky-50">
@@ -10087,7 +10187,7 @@
 
         <div class="p-4 sm:p-5 space-y-4 overflow-y-auto bg-slate-100/70">
           <!-- Simulated Paper Document Preview -->
-          ${buildOrderPdfSheetHTML(items, isClientOrder, clientName, nowStr, false)}
+          ${buildOrderPdfSheetHTML(items, isClientOrder, clientName, nowStr, false, clientAddress)}
 
           <!-- Action Button: Apenas WhatsApp -->
           <div>
@@ -10113,8 +10213,8 @@
         closeModal();
         return;
       }
-      const { items, isClientOrder, clientName, nowStr, caption } = lastGeneratedOrderModalData;
-      openOrderPdfModal(items, isClientOrder, clientName, nowStr, caption);
+      const { items, isClientOrder, clientName, nowStr, caption, clientAddress } = lastGeneratedOrderModalData;
+      openOrderPdfModal(items, isClientOrder, clientName, nowStr, caption, clientAddress || '');
     }
 
     function openShareDestinationModal() {
