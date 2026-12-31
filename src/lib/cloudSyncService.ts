@@ -20,6 +20,8 @@ export interface CloudSyncDeviceRecord {
 export interface CloudSyncCompanyData {
   name: string;
   phone: string;
+  cnpj: string;
+  pixKey: string;
   logo: string | null;
   updatedAt: string;
 }
@@ -451,6 +453,8 @@ export function normalizeSnapshot(
     company: {
       name: typeof companyRaw.name === 'string' ? companyRaw.name : '',
       phone: typeof companyRaw.phone === 'string' ? companyRaw.phone : '',
+      cnpj: typeof companyRaw.cnpj === 'string' ? companyRaw.cnpj : '',
+      pixKey: typeof companyRaw.pixKey === 'string' ? companyRaw.pixKey : '',
       logo: typeof companyRaw.logo === 'string' && companyRaw.logo ? companyRaw.logo : null,
       updatedAt: clampIso(typeof companyRaw.updatedAt === 'string' ? companyRaw.updatedAt : null, ''),
     },
@@ -740,8 +744,12 @@ export function mergeCloudSnapshotsByTimestamp(
   // 1. Merge Company Profile
   const localCompanyTs = parseTimestampMs(local.company.updatedAt);
   const remoteCompanyTs = parseTimestampMs(remote.company.updatedAt);
-  const localCompanyHasData = Boolean(local.company.name || local.company.phone || local.company.logo);
-  const remoteCompanyHasData = Boolean(remote.company.name || remote.company.phone || remote.company.logo);
+  const localCompanyHasData = Boolean(
+    local.company.name || local.company.phone || local.company.cnpj || local.company.pixKey || local.company.logo
+  );
+  const remoteCompanyHasData = Boolean(
+    remote.company.name || remote.company.phone || remote.company.cnpj || remote.company.pixKey || remote.company.logo
+  );
 
   let mergedCompany: CloudSyncCompanyData;
   if (remoteCompanyTs > localCompanyTs) {

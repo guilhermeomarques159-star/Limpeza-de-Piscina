@@ -135,6 +135,8 @@ export function hasMeaningfulPreLoginState(
     company &&
     ((typeof company.name === 'string' && company.name.trim().length > 0) ||
       (typeof company.phone === 'string' && company.phone.trim().length > 0) ||
+      (typeof company.cnpj === 'string' && company.cnpj.trim().length > 0) ||
+      (typeof company.pixKey === 'string' && company.pixKey.trim().length > 0) ||
       (typeof company.logo === 'string' && company.logo.length > 0))
   ) {
     return true;
@@ -459,6 +461,8 @@ export function seedPreLoginLocalDataForAccount(userEmail: string, deviceId: str
         secondaryRaw.onboardingCompleted ||
         finalQueuedSnapshot.company.name ||
         finalQueuedSnapshot.company.phone ||
+        finalQueuedSnapshot.company.cnpj ||
+        finalQueuedSnapshot.company.pixKey ||
         finalQueuedSnapshot.company.logo
     ),
     company: finalQueuedSnapshot.company,

@@ -2672,12 +2672,62 @@
       updatePendingSyncBadge();
     }
 
-    function pushDeviceCloudSyncImmediate() {
-      // Disabled: sync runs strictly on page entry, Sincronizar Agora, or page refresh/reload.
+    function nextSyncTimestampIso(prevIso = '') {
+      const nowMs = Date.now();
+      const prevMs = parseReminderTemplateTimestampMs(prevIso);
+      return new Date(prevMs >= nowMs ? prevMs + 1 : nowMs).toISOString();
+    }
+
+    let immediateCloudSyncInFlight = false;
+    let immediateCloudSyncQueued = false;
+
+    async function pushDeviceCloudSyncImmediate() {
+      if (!HAS_PARENT_SHELL || !appAuthState || !appAuthState.user) return;
+      if (immediateCloudSyncInFlight) {
+        immediateCloudSyncQueued = true;
+        return;
+      }
+      immediateCloudSyncInFlight = true;
+      try {
+        do {
+          immediateCloudSyncQueued = false;
+          const seqAtStart = pendingMutationSeq;
+          let syncResp = null;
+          try {
+            cloudSyncState.syncing = true;
+            deviceSyncUiState.syncing = true;
+            syncResp = await sendCloudBridgeRequest(
+              'GM_SYNC_NOW',
+              {
+                snapshot: buildDeviceSyncSnapshot(),
+                hasPendingChanges: true,
+                source: 'manual'
+              },
+              30000
+            );
+          } catch (_) {
+            syncResp = null;
+          } finally {
+            cloudSyncState.syncing = false;
+            deviceSyncUiState.syncing = false;
+            if (syncResp && syncResp.syncState) {
+              deviceSyncUiState = { ...deviceSyncUiState, ...syncResp.syncState };
+            }
+          }
+          if (syncResp && syncResp.ok) {
+            clearPendingSyncChanges(seqAtStart);
+            if (currentTab === 'opcoes' && !companyEditMode && !reminderTemplateEditMode) {
+              renderCurrentView();
+            }
+          }
+        } while (immediateCloudSyncQueued);
+      } finally {
+        immediateCloudSyncInFlight = false;
+      }
     }
 
     function scheduleDeviceCloudSyncPush() {
-      // Disabled: changes stay pending locally until page entry, Sincronizar Agora, or page refresh/reload.
+      // Changes stay pending locally until explicit Save, page entry, Sincronizar Agora, or page refresh/reload.
     }
 
     function pushAppDataToCloudImmediate() {
@@ -2755,7 +2805,13 @@
       }
       merged.onboardingCompleted = Boolean(
         localOnboardingCompleted ||
-        (merged.company && ((merged.company.name || '').trim() || (merged.company.phone || '').trim() || merged.company.logo))
+        (merged.company && (
+          (merged.company.name || '').trim() ||
+          (merged.company.phone || '').trim() ||
+          (merged.company.cnpj || '').trim() ||
+          (merged.company.pixKey || '').trim() ||
+          merged.company.logo
+        ))
       );
 
       const localHideForecast = getSavedLocalHideForecastPref();
@@ -3205,22 +3261,40 @@
         .slice(0, 100);
     }
 
+    function getAccountOwnerDisplayName() {
+      const authUser = appAuthState && appAuthState.user ? appAuthState.user : null;
+      const accountName = authUser && typeof authUser.nome === 'string' ? authUser.nome.trim() : '';
+      if (accountName) return accountName;
+      const email = authUser && typeof authUser.email === 'string' ? authUser.email.trim() : '';
+      if (email && email.includes('@')) return email.split('@')[0];
+      return '';
+    }
+
     function getCompanyPaymentDetails() {
       const comp = (state && state.company) || {};
       const cnpj = maskCnpj(comp.cnpj || '');
       const pixKey = sanitizePixKey(comp.pixKey || '').trim();
+      const ownerName = pixKey ? getAccountOwnerDisplayName() : '';
       return {
         cnpj,
         pixKey,
+        ownerName,
         hasAny: Boolean(cnpj || pixKey)
       };
     }
 
+    function formatCompanyPixBlock(pixKey, ownerName = '') {
+      const cleanPix = sanitizePixKey(pixKey || '').trim();
+      if (!cleanPix) return '';
+      const cleanOwner = String(ownerName || '').trim();
+      return cleanOwner ? `Chave Pix:\n${cleanPix}\n${cleanOwner}` : `Chave Pix:\n${cleanPix}`;
+    }
+
     function formatCompanyPaymentTextBlock() {
-      const { cnpj, pixKey } = getCompanyPaymentDetails();
+      const { cnpj, pixKey, ownerName } = getCompanyPaymentDetails();
       const lines = [];
       if (cnpj) lines.push(`CNPJ: ${cnpj}`);
-      if (pixKey) lines.push(`Chave Pix:\n${pixKey}`);
+      if (pixKey) lines.push(formatCompanyPixBlock(pixKey, ownerName));
       return lines.join('\n');
     }
 
@@ -3235,10 +3309,11 @@
       }
     }
 
-    function buildCompanyPaymentCopyCardHTML(cnpj, pixKey) {
+    function buildCompanyPaymentCopyCardHTML(cnpj, pixKey, ownerName = '') {
       if (!cnpj && !pixKey) return '';
       const safeCnpj = String(cnpj || '').trim();
       const safePix = String(pixKey || '').trim();
+      const safeOwner = safePix ? String(ownerName || '').trim() : '';
       return `
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
           <p class="font-extrabold text-aqua-800 uppercase text-[10px]">Dados para Pagamento</p>
@@ -3261,6 +3336,7 @@
               <div class="min-w-0">
                 <span class="block text-[10px] font-bold text-slate-400 uppercase leading-none">Chave Pix</span>
                 <span class="block text-xs font-bold text-slate-800 select-all break-all mt-0.5">${escapeHTML(safePix)}</span>
+                ${safeOwner ? `<span class="block text-[11px] font-medium text-slate-500 mt-0.5 truncate">${escapeHTML(safeOwner)}</span>` : ''}
               </div>
               <button type="button" data-copy-val="${escapeHTML(safePix)}" data-copy-label="Chave Pix"
                 onclick="copyCompanyPaymentValue(this.dataset.copyVal, this.dataset.copyLabel)"
@@ -3418,16 +3494,37 @@
       const dateBR = formatDateBR(effectiveDate);
       const monthName = getMonthNameFromISODate(effectiveDate);
       const companyName = state.company.name || 'Nossa Empresa';
-      const baseMessage = formatReminderTemplateForDisplay(tpl)
+      const { cnpj, pixKey, ownerName } = getCompanyPaymentDetails();
+      const hasPixToken = /\[\s*chave\s+pix\s*\]/i.test(tpl);
+      let message = formatReminderTemplateForDisplay(tpl)
         .replace(/\[\s*nome\s+do\s+cliente\s*\]/gi, client.name)
         .replace(/\[\s*m[eê]s\s*\]/gi, monthName)
         .replace(/\[\s*valor\s*\]/gi, valFormatted)
         .replace(/\[\s*data\s+de\s+vencimento\s*\]/gi, dateBR)
         .replace(/\[\s*data\s*\]/gi, dateBR)
         .replace(/\[\s*seu\s+nome\s*\/\s*nome\s+da\s+empresa\s*\]/gi, companyName)
-        .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, companyName);
-      const paymentBlock = formatCompanyPaymentTextBlock();
-      return paymentBlock ? `${baseMessage.trim()}\n\n${paymentBlock}` : baseMessage;
+        .replace(/\[\s*nome\s+da\s+empresa\s*\]/gi, companyName)
+        .replace(/\[\s*chave\s+pix\s*\]/gi, pixKey || '');
+
+      message = message.replace(/\n{3,}/g, '\n\n').trim();
+
+      if (pixKey && !hasPixToken) {
+        const pixBlock = formatCompanyPixBlock(pixKey, ownerName);
+        const closingMatch = message.match(/Desde\s+j[aá]\s+agrade[cç]o\s+pela\s+prefer[eê]ncia!?/i);
+        if (closingMatch && typeof closingMatch.index === 'number') {
+          const beforeClosing = message.slice(0, closingMatch.index).trimEnd();
+          const fromClosing = message.slice(closingMatch.index);
+          message = `${beforeClosing}\n\n${pixBlock}\n\n${fromClosing}`;
+        } else {
+          message = `${message}\n\n${pixBlock}`;
+        }
+      }
+
+      if (cnpj && !message.includes(cnpj)) {
+        message = `${message}\n\nCNPJ: ${cnpj}`;
+      }
+
+      return message;
     }
 
     // Determine if client qualifies for a reminder stage today
@@ -10093,6 +10190,7 @@
         clientAddress: clientStreetAddress,
         cnpj: stockPayDetails.cnpj,
         pixKey: stockPayDetails.pixKey,
+        ownerName: stockPayDetails.ownerName,
         paymentDateBR,
         nowStr,
         items: soldItems,
@@ -10305,7 +10403,7 @@
               </div>
             </div>
 
-            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey)}
+            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey, data.ownerName)}
           </div>
 
           <div class="px-4 py-2.5 border-t border-slate-200 bg-slate-50/80 text-[10px] text-slate-500">
@@ -11956,6 +12054,7 @@
         paymentMethodsText,
         cnpj: budgetPayDetails.cnpj,
         pixKey: budgetPayDetails.pixKey,
+        ownerName: budgetPayDetails.ownerName,
         caption: lastGeneratedOrderCaption
       };
       lastGeneratedBudgetModalData = modalData;
@@ -12021,7 +12120,7 @@
               <p class="font-medium text-slate-700">${escapeHTML(data.paymentMethodsText || BUDGET_FIXED_PAYMENT_METHODS_TEXT)}</p>
             </div>
 
-            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey)}
+            ${buildCompanyPaymentCopyCardHTML(data.cnpj, data.pixKey, data.ownerName)}
 
             <!-- Totals Preview at the very bottom, right-aligned -->
             <div class="flex justify-end">
@@ -12466,13 +12565,35 @@
                 </div>
 
                 <textarea id="opt-reminder-template" rows="8" ${reminderTemplateEditMode ? '' : 'disabled'}
+                  onfocus="trackReminderTemplateCursor(this)"
+                  onclick="trackReminderTemplateCursor(this)"
+                  onkeyup="trackReminderTemplateCursor(this)"
+                  oninput="trackReminderTemplateCursor(this)"
+                  onselect="trackReminderTemplateCursor(this)"
                   placeholder="Exemplo:&#10;LEMBRETE DE PAGAMENTO&#10;[Nome da empresa]&#10;&#10;[Saudação], [Nome do cliente]!&#10;&#10;Passando para lembrar que o pagamento mensal do serviço de manutenção da piscina, no valor de *R$ [Valor]*, vence no dia [Data].&#10;&#10;Desde já agradeço pela preferência!"
                   class="w-full p-3.5 rounded-2xl border outline-none text-xs sm:text-sm leading-relaxed transition ${reminderTemplateEditMode
                     ? 'border-slate-200 bg-white text-[#0f2530] focus:border-aqua-500 focus:ring-2 focus:ring-aqua-200'
                     : 'border-slate-200/80 bg-slate-100 text-slate-500 cursor-not-allowed pointer-events-none select-none'}">${escapeHTML(cfg.template || DEFAULT_APP_REMINDER_TEMPLATE)}</textarea>
-                <p class="text-[11px] text-slate-500 leading-relaxed">
-                  Comandos disponíveis entre colchetes: <span class="font-semibold text-slate-700">[Saudação]</span>, <span class="font-semibold text-slate-700">[Nome do cliente]</span>, <span class="font-semibold text-slate-700">[Valor]</span>, <span class="font-semibold text-slate-700">[Data]</span> e <span class="font-semibold text-slate-700">[Nome da empresa]</span>.
-                </p>
+                <div class="space-y-1.5">
+                  <p class="text-[11px] text-slate-500 leading-snug">
+                    ${reminderTemplateEditMode
+                      ? 'Toque em um comando para inserir onde estiver o cursor:'
+                      : 'Clique em Editar Informações para inserir os comandos na mensagem:'}
+                  </p>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${['[Saudação]', '[Nome do cliente]', '[Valor]', '[Data]', '[Nome da empresa]', '[Chave Pix]'].map(cmd => `
+                      <button type="button"
+                        ${reminderTemplateEditMode ? '' : 'disabled'}
+                        onmousedown="event.preventDefault()"
+                        onclick="insertTemplateVariable('${cmd}')"
+                        class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${reminderTemplateEditMode
+                          ? 'bg-[#eaf5f8] hover:bg-[#d7eef5] text-[#084b63] border-[#7dc5dd] active:scale-95 cursor-pointer'
+                          : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'}">
+                        ${escapeHTML(cmd)}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
 
                 <div class="pt-1">
                   ${reminderTemplateEditMode ? `
@@ -12683,13 +12804,14 @@
       state.company.phone = phone;
       state.company.cnpj = cnpj;
       state.company.pixKey = pixKey;
-      state.company.updatedAt = new Date().toISOString();
+      state.company.updatedAt = nextSyncTimestampIso(state.company.updatedAt);
       if (name || phone || cnpj || pixKey) {
         state.onboardingCompleted = true;
       }
       companyEditSnapshot = null;
       companyEditMode = false;
       saveState();
+      void pushDeviceCloudSyncImmediate();
       renderCurrentView();
       showToast('Informações da empresa salvas!');
     }
@@ -14227,26 +14349,47 @@
 
     function toggleReminderSetting(key, val) {
       state.reminderSettings[key] = val;
-      state.reminderSettings.updatedAt = new Date().toISOString();
+      state.reminderSettings.updatedAt = nextSyncTimestampIso(state.reminderSettings.updatedAt);
       saveState();
+      void pushDeviceCloudSyncImmediate();
     }
 
     function updateReminderSendTime(val) {
       if (!val || !/^\d{2}:\d{2}$/.test(val)) return;
       state.reminderSettings.sendTime = val;
-      state.reminderSettings.updatedAt = new Date().toISOString();
+      state.reminderSettings.updatedAt = nextSyncTimestampIso(state.reminderSettings.updatedAt);
       saveState();
+      void pushDeviceCloudSyncImmediate();
+    }
+
+    let lastReminderTemplateCursor = null;
+
+    function trackReminderTemplateCursor(textarea) {
+      if (!textarea) return;
+      const start = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : textarea.value.length;
+      const end = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : start;
+      lastReminderTemplateCursor = { start, end };
     }
 
     function insertTemplateVariable(tag) {
+      if (!reminderTemplateEditMode) return;
       const textarea = document.getElementById('opt-reminder-template');
-      if (!textarea) return;
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
+      if (!textarea || textarea.disabled) return;
       const text = textarea.value;
+      const isFocused = document.activeElement === textarea;
+      const rawStart = isFocused && typeof textarea.selectionStart === 'number'
+        ? textarea.selectionStart
+        : (lastReminderTemplateCursor ? lastReminderTemplateCursor.start : text.length);
+      const rawEnd = isFocused && typeof textarea.selectionEnd === 'number'
+        ? textarea.selectionEnd
+        : (lastReminderTemplateCursor ? lastReminderTemplateCursor.end : rawStart);
+      const start = Math.max(0, Math.min(text.length, rawStart));
+      const end = Math.max(start, Math.min(text.length, rawEnd));
       textarea.value = text.substring(0, start) + tag + text.substring(end);
+      const nextPos = start + tag.length;
       textarea.focus();
-      textarea.selectionStart = textarea.selectionEnd = start + tag.length;
+      textarea.setSelectionRange(nextPos, nextPos);
+      lastReminderTemplateCursor = { start: nextPos, end: nextPos };
     }
 
     function toggleReminderTemplateEditMode(enabled) {
@@ -14259,6 +14402,7 @@
           textarea.focus();
           const len = textarea.value.length;
           textarea.setSelectionRange(len, len);
+          lastReminderTemplateCursor = { start: len, end: len };
         }
       }
     }
@@ -14298,7 +14442,7 @@
 
     function saveReminderTemplate(val) {
       if (!val || !val.trim()) return;
-      const nowIso = new Date().toISOString();
+      const nowIso = nextSyncTimestampIso(state.reminderSettings && (state.reminderSettings.templateUpdatedAt || state.reminderSettings.updatedAt));
       state.reminderSettings = normalizeReminderSettingsObject({
         ...(state.reminderSettings || {}),
         template: val,
@@ -14308,10 +14452,11 @@
       });
       saveLocalReminderTemplatePref(state.reminderSettings);
       saveState();
+      void pushDeviceCloudSyncImmediate();
     }
 
     function applyDefaultReminderTemplateRestore() {
-      const nowIso = new Date().toISOString();
+      const nowIso = nextSyncTimestampIso(state.reminderSettings && (state.reminderSettings.templateUpdatedAt || state.reminderSettings.updatedAt));
       state.reminderSettings = normalizeReminderSettingsObject({
         ...(state.reminderSettings || {}),
         template: DEFAULT_APP_REMINDER_TEMPLATE,
@@ -14321,6 +14466,7 @@
       });
       saveLocalReminderTemplatePref(state.reminderSettings);
       saveState();
+      void pushDeviceCloudSyncImmediate();
     }
 
     function resetReminderTemplate() {
@@ -14341,8 +14487,9 @@
 
     function toggleApiIntegration(enabled) {
       state.reminderSettings.apiEnabled = enabled;
-      state.reminderSettings.updatedAt = new Date().toISOString();
+      state.reminderSettings.updatedAt = nextSyncTimestampIso(state.reminderSettings.updatedAt);
       saveState();
+      void pushDeviceCloudSyncImmediate();
       renderCurrentView();
     }
 
@@ -15172,7 +15319,13 @@
           if (previousLastBackupAt !== undefined) merged.lastBackupAt = previousLastBackupAt;
           merged.onboardingCompleted = Boolean(
             previousOnboardingCompleted ||
-            (merged.company && ((merged.company.name || '').trim() || (merged.company.phone || '').trim() || merged.company.logo))
+            (merged.company && (
+              (merged.company.name || '').trim() ||
+              (merged.company.phone || '').trim() ||
+              (merged.company.cnpj || '').trim() ||
+              (merged.company.pixKey || '').trim() ||
+              merged.company.logo
+            ))
           );
           merged.hideMonthlyForecast =
             previousHideForecast !== null ? previousHideForecast : Boolean(state.hideMonthlyForecast);
